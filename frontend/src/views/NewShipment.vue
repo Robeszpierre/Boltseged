@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { api, apiBlob, ApiError, downloadBlob } from "../api";
 import { money, dateTime, productLabel, statusLabel } from "../customer";
+import { DHL_TEXT_ERROR, isDhlSafeText, normalizeDhlText } from "../dhlText";
 import "./new-shipment.css";
 type A = {
   companyName: string;
@@ -325,6 +326,7 @@ function removeCustomsItem(index: number) {
 }
 const country = (v: string) => v.trim().toUpperCase();
 const validCountry = (v: string) => ISO2.has(country(v));
+const dhlText = (value: string) => normalizeDhlText(value);
 function addError(path: string, message: string) {
   if (!fieldErrors.value[path]) fieldErrors.value[path] = message;
 }
@@ -351,6 +353,10 @@ function validateFields() {
   if (!a.postalCode) addError("recipient.postalCode", "Add meg a címzett irányítószámát.");
   if (!a.cityName) addError("recipient.cityName", "Add meg a címzett városát.");
   if (!a.addressLine1) addError("recipient.addressLine1", "Add meg a címzett címét.");
+  (["companyName", "contactName", "cityName", "addressLine1", "addressLine2", "stateOrProvinceCode"] as const)
+    .forEach((field) => {
+      if (a[field] && !isDhlSafeText(a[field])) addError(`recipient.${field}`, DHL_TEXT_ERROR);
+    });
   if (!a.phone) addError("recipient.phone", "Add meg a címzett telefonszámát.");
   if (a.email && !/^\S+@\S+\.\S+$/.test(a.email)) addError("recipient.email", "Adj meg érvényes e-mail-címet.");
   packages.value.forEach((p, index) => {
@@ -367,9 +373,11 @@ function validateFields() {
     if (!incoterm.value) addError("customs.incoterm", "Válassz Incotermet.");
     if (!description.value) addError("customs.description", "Add meg a küldemény leírását.");
     else if (description.value.length > 70) addError("customs.description", "A küldemény tartalmának leírása legfeljebb 70 karakter lehet.");
+    else if (!isDhlSafeText(description.value)) addError("customs.description", DHL_TEXT_ERROR);
     items.value.forEach((item, index) => {
       const path = `exportDeclaration.lineItems.${index}`;
       if (!item.description) addError(`${path}.description`, "Add meg a vámtétel megnevezését.");
+      else if (!isDhlSafeText(item.description)) addError(`${path}.description`, DHL_TEXT_ERROR);
       if (item.quantity === null || item.quantity === undefined) addError(`${path}.quantity`, "Add meg a mennyiséget.");
       else if (!(Number(item.quantity) > 0)) addError(`${path}.quantity`, "A mennyiség 0-nál nagyobb legyen.");
       if (item.price === null || item.price === undefined) addError(`${path}.price`, "Add meg az egységárat.");
@@ -753,10 +761,10 @@ onMounted(async () => {
     <section class="card">
       <h2>2. Címzett</h2>
       <div class="address-grid">
-        <label>Cégnév *<input :ref="fieldRef('recipient.companyName')" :class="{ 'field-invalid': hasError('recipient.companyName') }" v-model.trim="recipient.companyName" /><small v-if="errorFor('recipient.companyName')" class="field-error">{{ errorFor('recipient.companyName') }}</small></label
+        <label>Cégnév *<input :ref="fieldRef('recipient.companyName')" :class="{ 'field-invalid': hasError('recipient.companyName') }" v-model.trim="recipient.companyName" @input="recipient.companyName = dhlText(recipient.companyName)" /><small v-if="errorFor('recipient.companyName')" class="field-error">{{ errorFor('recipient.companyName') }}</small></label
         ><label
           >Kapcsolattartó neve *<input
-            :ref="fieldRef('recipient.contactName')" :class="{ 'field-invalid': hasError('recipient.contactName') }" v-model.trim="recipient.contactName" /><small v-if="errorFor('recipient.contactName')" class="field-error">{{ errorFor('recipient.contactName') }}</small></label
+            :ref="fieldRef('recipient.contactName')" :class="{ 'field-invalid': hasError('recipient.contactName') }" v-model.trim="recipient.contactName" @input="recipient.contactName = dhlText(recipient.contactName)" /><small v-if="errorFor('recipient.contactName')" class="field-error">{{ errorFor('recipient.contactName') }}</small></label
         ><label
           >Országkód *<input
             :ref="fieldRef('recipient.countryCode')" :class="{ 'field-invalid': hasError('recipient.countryCode') }" v-model="recipient.countryCode"
@@ -765,12 +773,12 @@ onMounted(async () => {
           /><small>2 betűs ISO országkód, pl. HU, DE, US</small><small v-if="errorFor('recipient.countryCode')" class="field-error">{{ errorFor('recipient.countryCode') }}</small></label
         ><label
           >Állam / tartomány<input
-            :ref="fieldRef('recipient.stateOrProvinceCode')" :class="{ 'field-invalid': hasError('recipient.stateOrProvinceCode') }" v-model.trim="recipient.stateOrProvinceCode"
+            :ref="fieldRef('recipient.stateOrProvinceCode')" :class="{ 'field-invalid': hasError('recipient.stateOrProvinceCode') }" v-model.trim="recipient.stateOrProvinceCode" @input="recipient.stateOrProvinceCode = dhlText(recipient.stateOrProvinceCode)"
             placeholder="pl. NC" /><small v-if="errorFor('recipient.stateOrProvinceCode')" class="field-error">{{ errorFor('recipient.stateOrProvinceCode') }}</small></label
         ><label>Irányítószám *<input :ref="fieldRef('recipient.postalCode')" :class="{ 'field-invalid': hasError('recipient.postalCode') }" v-model.trim="recipient.postalCode" /><small v-if="errorFor('recipient.postalCode')" class="field-error">{{ errorFor('recipient.postalCode') }}</small></label
-        ><label>Város *<input :ref="fieldRef('recipient.cityName')" :class="{ 'field-invalid': hasError('recipient.cityName') }" v-model.trim="recipient.cityName" /><small v-if="errorFor('recipient.cityName')" class="field-error">{{ errorFor('recipient.cityName') }}</small></label
-        ><label>Cím *<input :ref="fieldRef('recipient.addressLine1')" :class="{ 'field-invalid': hasError('recipient.addressLine1') }" v-model.trim="recipient.addressLine1" /><small v-if="errorFor('recipient.addressLine1')" class="field-error">{{ errorFor('recipient.addressLine1') }}</small></label
-        ><label>Cím 2<input v-model.trim="recipient.addressLine2" /></label
+        ><label>Város *<input :ref="fieldRef('recipient.cityName')" :class="{ 'field-invalid': hasError('recipient.cityName') }" v-model.trim="recipient.cityName" @input="recipient.cityName = dhlText(recipient.cityName)" /><small v-if="errorFor('recipient.cityName')" class="field-error">{{ errorFor('recipient.cityName') }}</small></label
+        ><label>Cím *<input :ref="fieldRef('recipient.addressLine1')" :class="{ 'field-invalid': hasError('recipient.addressLine1') }" v-model.trim="recipient.addressLine1" @input="recipient.addressLine1 = dhlText(recipient.addressLine1)" /><small v-if="errorFor('recipient.addressLine1')" class="field-error">{{ errorFor('recipient.addressLine1') }}</small></label
+        ><label>Cím 2<input :ref="fieldRef('recipient.addressLine2')" :class="{ 'field-invalid': hasError('recipient.addressLine2') }" v-model.trim="recipient.addressLine2" @input="recipient.addressLine2 = dhlText(recipient.addressLine2)" /><small v-if="errorFor('recipient.addressLine2')" class="field-error">{{ errorFor('recipient.addressLine2') }}</small></label
         ><label>Telefonszám *<input :ref="fieldRef('recipient.phone')" :class="{ 'field-invalid': hasError('recipient.phone') }" v-model.trim="recipient.phone" /><small v-if="errorFor('recipient.phone')" class="field-error">{{ errorFor('recipient.phone') }}</small></label
         ><label>E-mail<input :ref="fieldRef('recipient.email')" :class="{ 'field-invalid': hasError('recipient.email') }" v-model.trim="recipient.email" /><small v-if="errorFor('recipient.email')" class="field-error">{{ errorFor('recipient.email') }}</small></label>
       </div>
@@ -843,7 +851,7 @@ onMounted(async () => {
               <option>EXW</option>
               <option>FCA</option>
             </select><small v-if="errorFor('customs.incoterm')" class="field-error">{{ errorFor('customs.incoterm') }}</small></label
-          ><label>Küldemény leírása *<input :ref="fieldRef('customs.description')" :class="{ 'field-invalid': hasError('customs.description') }" v-model.trim="description" maxlength="70" /><small>{{ description.length }} / 70</small><small v-if="errorFor('customs.description')" class="field-error">{{ errorFor('customs.description') }}</small></label>
+          ><label>Küldemény leírása *<input :ref="fieldRef('customs.description')" :class="{ 'field-invalid': hasError('customs.description') }" v-model.trim="description" @input="description = dhlText(description)" maxlength="70" /><small>{{ description.length }} / 70</small><small v-if="errorFor('customs.description')" class="field-error">{{ errorFor('customs.description') }}</small></label>
         </div>
         <p>
           <b>Bejelentett összérték: {{ money(declared, currency) }}</b>
@@ -854,7 +862,7 @@ onMounted(async () => {
             <button v-if="n > 0" class="secondary" type="button" @click="removeCustomsItem(n)">Tétel törlése</button>
           </div>
           <div class="customs-grid">
-            <label>Megnevezés *<input :ref="fieldRef(`exportDeclaration.lineItems.${n}.description`)" :class="{ 'field-invalid': hasError(`exportDeclaration.lineItems.${n}.description`) }" v-model="i.description" /><small v-if="errorFor(`exportDeclaration.lineItems.${n}.description`)" class="field-error">{{ errorFor(`exportDeclaration.lineItems.${n}.description`) }}</small></label
+            <label>Megnevezés *<input :ref="fieldRef(`exportDeclaration.lineItems.${n}.description`)" :class="{ 'field-invalid': hasError(`exportDeclaration.lineItems.${n}.description`) }" v-model="i.description" @input="i.description = dhlText(i.description)" /><small v-if="errorFor(`exportDeclaration.lineItems.${n}.description`)" class="field-error">{{ errorFor(`exportDeclaration.lineItems.${n}.description`) }}</small></label
             ><label
               >Mennyiség *<input
               :ref="fieldRef(`exportDeclaration.lineItems.${n}.quantity`)" :class="{ 'field-invalid': hasError(`exportDeclaration.lineItems.${n}.quantity`) }" v-model.number="i.quantity"

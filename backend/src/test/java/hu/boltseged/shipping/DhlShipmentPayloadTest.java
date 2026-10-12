@@ -69,6 +69,32 @@ class DhlShipmentPayloadTest {
   }
 
   @Test
+  void normalizesAllUserEnteredShipmentTextBeforeSendingItToDhl() {
+    ShippingProvider.Address shipper = new ShippingProvider.Address("Őrség Kft.", "Kovács Áron", "HU", "8200", "Veszprém", "Fő utca 1", "Épület A", "Őr", "+36201234567", "shipper@example.com");
+    ShippingProvider.Address receiver = new ShippingProvider.Address("Łódź Sp. z o.o.", "Zoë Øster", "PL", "90-001", "Łódź", "Świętojańska 2", "Ærø 3", "ŁD", "+48123456789", "receiver@example.com");
+    ShippingProvider.ExportDeclaration declaration = new ShippingProvider.ExportDeclaration(List.of(
+        new ShippingProvider.ExportLineItem(1, "Kézzel készült őrző", new BigDecimal("50"), 1, "PCS", "HU", new BigDecimal("0.8"), BigDecimal.ONE, "COMMERCIAL_PURPOSE_OR_SALE", "442019")),
+        "BS-550e8400e29b41d4a716446655440000", LocalDate.of(2026, 9, 21));
+
+    JsonNode payload = provider.shipmentPayload(new ShippingProvider.CreateRequest("P", shipper, receiver,
+        LocalDateTime.of(2026, 9, 21, 10, 0), true, "Különleges ajándék", new BigDecimal("50"), "USD", "DAP", declaration, List.of(parcel()), List.of()));
+
+    JsonNode sender = payload.path("customerDetails").path("shipperDetails");
+    JsonNode recipient = payload.path("customerDetails").path("receiverDetails");
+    assertEquals("Orseg Kft.", sender.path("contactInformation").path("companyName").asText());
+    assertEquals("Kovacs Aron", sender.path("contactInformation").path("fullName").asText());
+    assertEquals("Veszprem", sender.path("postalAddress").path("cityName").asText());
+    assertEquals("Lodz Sp. z o.o.", recipient.path("contactInformation").path("companyName").asText());
+    assertEquals("Zoe Oster", recipient.path("contactInformation").path("fullName").asText());
+    assertEquals("Lodz", recipient.path("postalAddress").path("cityName").asText());
+    assertEquals("Swietojanska 2", recipient.path("postalAddress").path("addressLine1").asText());
+    assertEquals("AEro 3", recipient.path("postalAddress").path("addressLine2").asText());
+    assertEquals("LD", recipient.path("postalAddress").path("provinceCode").asText());
+    assertEquals("Kulonleges ajandek", payload.path("content").path("description").asText());
+    assertEquals("Kezzel keszult orzo", payload.path("content").path("exportDeclaration").path("lineItems").get(0).path("description").asText());
+  }
+
+  @Test
   void addsDutiesTaxesAccountAndDdServiceOnlyForDdpCustomsShipments() {
     JsonNode ddp = provider.shipmentPayload(customsRequest("DDP", List.of()));
     JsonNode dap = provider.shipmentPayload(customsRequest("DAP", List.of()));
