@@ -10,6 +10,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class DhlRatePayloadTest {
   private final DhlExpressShippingProvider provider = provider();
@@ -25,9 +26,20 @@ class DhlRatePayloadTest {
     assertEquals("123456789", ddp.path("accounts").get(1).path("number").asText());
     assertEquals(1, ddp.path("valueAddedServices").size());
     assertEquals("DD", ddp.path("valueAddedServices").get(0).path("serviceCode").asText());
+    assertTrue(ddp.path("nextBusinessDay").asBoolean());
     assertEquals(1, dap.path("accounts").size());
     assertFalse(dap.has("valueAddedServices"));
+    assertTrue(dap.path("nextBusinessDay").asBoolean());
     assertFalse(ddp.toString().contains("GGP"));
+  }
+
+  @Test
+  void addsNextBusinessDayToOnePieceGetRates() {
+    ShippingProvider.QuoteRequest request = request("DAP");
+    ShippingProvider.QuoteRequest onePiece = new ShippingProvider.QuoteRequest(request.shipper(), request.receiver(),
+        request.plannedShippingDateAndTime(), request.customsDeclarable(), request.incoterm(), List.of(request.packages().getFirst()));
+
+    assertTrue(provider.onePiecePath(onePiece).contains("nextBusinessDay=true"));
   }
 
   private DhlExpressShippingProvider provider() {
