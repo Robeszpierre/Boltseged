@@ -23,6 +23,7 @@ Thumbs.db
 # Runtime data
 data/
 labels/
+dhl-test-data/
 
 # Maven downloaded distribution
 backend/.mvn/wrapper/apache-maven-*/

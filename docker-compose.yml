@@ -1,13 +1,14 @@
 services:
   postgres:
     image: postgres:16-alpine
+    restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-boltseged}
       POSTGRES_USER: ${POSTGRES_USER:-boltseged}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
     volumes: ["postgres-data:/var/lib/postgresql/data"]
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-boltseged} -d ${POSTGRES_DB:-boltseged}"]
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -26,6 +27,8 @@ services:
       DHL_ACCOUNT_NUMBER: ${DHL_ACCOUNT_NUMBER:-}
       DHL_TEST_MODE: ${DHL_TEST_MODE:-true}
       LABEL_STORAGE_PATH: ${LABEL_STORAGE_PATH:-/app/data/labels}
+      BILLINGO_API_BASE_URL: ${BILLINGO_API_BASE_URL:-https://api.billingo.hu/v3}
+      BILLINGO_API_KEY: ${BILLINGO_API_KEY:-}
     ports: ["8080:8080"]
     volumes: ["label-data:/app/data/labels"]
     restart: unless-stopped
@@ -36,9 +39,9 @@ services:
     restart: unless-stopped
   caddy:
     image: caddy:2.8-alpine
-    ports: ["80:80", "443:443"]
+    ports: ["80:80"]
     volumes:
-      - ./infra/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./infra/Caddyfile.local:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
       - caddy-config:/config
     depends_on: [backend, frontend]

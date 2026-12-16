@@ -10,17 +10,26 @@ Initial production-oriented foundation for a small DHL Express shipping and bill
 
 ## Run locally
 
-1. Copy `.env.example` to `.env` and set `JWT_SECRET` to a long random value.
-2. Start PostgreSQL: `docker compose up -d postgres`.
-3. Start the API: `cd backend; ./mvnw spring-boot:run` (Windows: `mvnw.cmd spring-boot:run`). The wrapper bootstraps Maven 3.9.9 when needed.
-4. Start the frontend: `cd frontend; npm install; npm run dev`.
+1. Copy `.env.example` to `.env` and set `JWT_SECRET` to a long random value. The `.env` file is ignored by Git. To test Billingo locally, set `BILLINGO_API_KEY`; leaving it empty keeps Billingo optional.
+2. Start the complete local stack:
+
+   ```sh
+   docker compose up -d
+   ```
+
+3. Open `http://127.0.0.1`.
+
+The local stack uses `infra/Caddyfile.local`, plain HTTP and no local TLS certificate requests or manual Caddy reload. PostgreSQL and stored labels use named volumes. Do not run `docker compose down -v` when the local database must be retained.
+Use `docker compose up -d --build` only when application images need rebuilding after source changes.
+
+For source-level development, PostgreSQL can instead be started with `docker compose up -d postgres`, the API with `cd backend; ./mvnw spring-boot:run` (Windows: `mvnw.cmd spring-boot:run`), and the frontend with `cd frontend; npm install; npm run dev`.
 
 The API listens on `http://localhost:8080`, and the Vite app on `http://localhost:5173`.
 Flyway runs automatically at backend startup. The first administrator is provisioned from `ADMIN_EMAIL` and `ADMIN_PASSWORD` when the database is empty.
 
 ## Docker
 
-`docker compose up --build` starts PostgreSQL, backend, production-built frontend and Caddy. Copy `.env.example` to `.env` first for real configuration. Caddy serves `boltseged.hu` and proxies `api.boltseged.hu` to the backend; DNS for both domains must point at the host and ports 80/443 must be reachable.
+The default `docker-compose.yml` is local-only and publishes the application on host port 80. Production uses the separate `compose.prod.yaml` and the VPS's existing Caddy proxy; production domains, TLS, networks and persistent volumes are not part of the local proxy configuration.
 
 ## VPS production deployment
 

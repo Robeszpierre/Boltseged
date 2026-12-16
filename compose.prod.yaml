@@ -37,8 +37,13 @@ services:
       DHL_ACCOUNT_NUMBER: ${DHL_ACCOUNT_NUMBER}
       DHL_TEST_MODE: ${DHL_TEST_MODE}
       LABEL_STORAGE_PATH: ${LABEL_STORAGE_PATH}
+      DHL_INVOICE_IMPORT_STAGING_PATH: /app/data/dhl-invoice-imports
+      DHL_DD_MARKUP_HUF: ${DHL_DD_MARKUP_HUF:-1000}
+      BILLINGO_API_BASE_URL: ${BILLINGO_API_BASE_URL:-https://api.billingo.hu/v3}
+      BILLINGO_API_KEY: ${BILLINGO_API_KEY:-}
     volumes:
       - boltseged-label-data:/app/data/labels
+      - boltseged-import-staging:/app/data/dhl-invoice-imports
     restart: unless-stopped
     networks:
       boltseged-internal:
@@ -59,6 +64,7 @@ services:
 volumes:
   boltseged-postgres-data:
   boltseged-label-data:
+  boltseged-import-staging:
 
 networks:
   boltseged-internal:

@@ -23,6 +23,6 @@ class PasswordPolicyValidationTest {
 
   private AccountController.UpdateAccountRequest update(String password) {
     return new AccountController.UpdateAccountRequest(
-        "Company", null, null, "Contact", "customer@example.com", password, "FIXED", BigDecimal.ZERO);
+        "Company", null, null, "Contact", "customer@example.com", password, "FIXED", BigDecimal.ZERO, null);
   }
 }

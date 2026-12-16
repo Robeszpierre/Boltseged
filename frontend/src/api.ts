@@ -35,8 +35,9 @@ async function apiError(response: Response) {
 }
 
 async function request(path: string, init: RequestInit = {}, retried = false): Promise<Response> {
+  const formData = typeof FormData !== 'undefined' && init.body instanceof FormData
   const headers = {
-    ...(init.body ? { 'Content-Type': 'application/json' } : {}),
+    ...(init.body && !formData ? { 'Content-Type': 'application/json' } : {}),
     ...(token.value ? { Authorization: `Bearer ${token.value}` } : {}),
     ...(init.headers || {}),
   }

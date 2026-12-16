@@ -8,6 +8,7 @@ import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -41,16 +42,19 @@ public class AccountController {
         request.companyName(), request.taxNumber(), request.billingAddress(), request.contactName(), request.email(),
         request.pricingType() == null ? account.getPricingType() : request.pricingType(),
         request.pricingValue() == null ? account.getPricingValue() : request.pricingValue());
+    account.setCustomerBillingExcluded(Boolean.TRUE.equals(request.customerBillingExcluded()));
     return AccountView.from(repo.save(account));
   }
 
   @PutMapping("/{id}")
+  @Transactional
   AccountView update(@PathVariable UUID id, @Valid @RequestBody UpdateAccountRequest request) {
-    Account account = get(id);
+    Account account = getForUpdate(id);
     account.update(
         request.companyName(), request.taxNumber(), request.billingAddress(), request.contactName(), request.email(),
         request.pricingType() == null ? account.getPricingType() : request.pricingType(),
         request.pricingValue() == null ? account.getPricingValue() : request.pricingValue());
+    if (request.customerBillingExcluded() != null) setBillingExcluded(account, request.customerBillingExcluded());
     if (request.password() != null && !request.password().isBlank()) {
       account.setPasswordHash(enc.encode(request.password()));
     }
@@ -61,6 +65,14 @@ public class AccountController {
   AccountView active(@PathVariable UUID id, @RequestParam boolean value) {
     Account account = get(id);
     account.setActive(value);
+    return AccountView.from(repo.save(account));
+  }
+
+  @PatchMapping("/{id}/billing-excluded")
+  @Transactional
+  AccountView billingExcluded(@PathVariable UUID id, @RequestParam boolean value) {
+    Account account = getForUpdate(id);
+    setBillingExcluded(account, value);
     return AccountView.from(repo.save(account));
   }
 
@@ -79,27 +91,37 @@ public class AccountController {
   private Account get(UUID id) {
     return repo.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
   }
+  private Account getForUpdate(UUID id) {
+    return repo.findByIdForBillingUpdate(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+  }
+  private static void setBillingExcluded(Account account, boolean value) {
+    if (value && !"CUSTOMER".equals(account.getRole()))
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Csak ügyfélfiók zárható ki a számlázásból.");
+    account.setCustomerBillingExcluded(value);
+  }
 
   record CreateAccountRequest(
       String companyName, String taxNumber, String billingAddress, String contactName,
       @Email @NotBlank String email, @NotBlank @Size(min = 6, message = "A jelszónak legalább 6 karakterből kell állnia.") String password,
-      @Pattern(regexp = "PERCENTAGE|FIXED") String pricingType, @PositiveOrZero BigDecimal pricingValue) {}
+      @Pattern(regexp = "PERCENTAGE|FIXED") String pricingType, @PositiveOrZero BigDecimal pricingValue,
+      Boolean customerBillingExcluded) {}
 
   record UpdateAccountRequest(
       String companyName, String taxNumber, String billingAddress, String contactName,
       @Email @NotBlank String email, @Pattern(regexp = "^\\s*$|.{6,}", message = "A jelszónak legalább 6 karakterből kell állnia.") String password,
-      @Pattern(regexp = "PERCENTAGE|FIXED") String pricingType, @PositiveOrZero BigDecimal pricingValue) {}
+      @Pattern(regexp = "PERCENTAGE|FIXED") String pricingType, @PositiveOrZero BigDecimal pricingValue,
+      Boolean customerBillingExcluded) {}
 
   record PasswordRequest(@NotBlank @Size(min = 6, message = "A jelszónak legalább 6 karakterből kell állnia.") String password) {}
 
   record AccountView(
       UUID id, String companyName, String taxNumber, String billingAddress, String contactName, String email,
-      String pricingType, BigDecimal pricingValue, String role, boolean active) {
+      String pricingType, BigDecimal pricingValue, String role, boolean active, boolean customerBillingExcluded) {
     static AccountView from(Account account) {
       return new AccountView(
           account.getId(), account.getCompanyName(), account.getTaxNumber(), account.getBillingAddress(),
           account.getContactName(), account.getEmail(), account.getPricingType(), account.getPricingValue(),
-          account.getRole(), account.isActive());
+          account.getRole(), account.isActive(), account.isCustomerBillingExcluded());
     }
   }
 }

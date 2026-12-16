@@ -1,4 +1,7 @@
 spring:
+  servlet.multipart:
+    max-file-size: 30MB
+    max-request-size: ${DHL_INVOICE_IMPORT_MAX_REQUEST_SIZE:300MB}
   datasource:
     url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/boltseged}
     username: ${SPRING_DATASOURCE_USERNAME:${POSTGRES_USER:boltseged}}
@@ -9,7 +12,7 @@ spring:
   flyway.enabled: true
 server:
   error.include-message: never
-  tomcat.max-http-form-post-size: 30MB
+  tomcat.max-http-form-post-size: ${DHL_INVOICE_IMPORT_MAX_REQUEST_SIZE:300MB}
 app:
   jwt-secret: ${JWT_SECRET:local-development-secret-change-this-32-chars}
   jwt-expiration-minutes: ${JWT_EXPIRATION_MINUTES:480}
@@ -18,6 +21,14 @@ app:
   admin.email: ${ADMIN_EMAIL:}
   admin.password: ${ADMIN_PASSWORD:}
   labels.path: ${LABEL_STORAGE_PATH:./data/labels}
+  dhl-invoice-import:
+    staging-path: ${DHL_INVOICE_IMPORT_STAGING_PATH:${java.io.tmpdir}/boltseged-dhl-imports}
+    max-upload-files: ${DHL_INVOICE_IMPORT_MAX_UPLOAD_FILES:50}
+    max-file-bytes: ${DHL_INVOICE_IMPORT_MAX_FILE_BYTES:31457280}
+    max-zip-entries: ${DHL_INVOICE_IMPORT_MAX_ZIP_ENTRIES:500}
+    max-total-uncompressed-bytes: ${DHL_INVOICE_IMPORT_MAX_UNCOMPRESSED_BYTES:262144000}
+  billing:
+    dd-markup-huf: ${DHL_DD_MARKUP_HUF:1000}
 dhl:
   # Leave blank to select DHL's official URL from DHL_TEST_MODE.
   api-base-url: ${DHL_API_BASE_URL:}
@@ -25,3 +36,6 @@ dhl:
   password: ${DHL_API_PASSWORD:}
   account-number: ${DHL_ACCOUNT_NUMBER:}
   test-mode: ${DHL_TEST_MODE:true}
+billingo:
+  api-base-url: ${BILLINGO_API_BASE_URL:https://api.billingo.hu/v3}
+  api-key: ${BILLINGO_API_KEY:}
