@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { api, apiBlob, ApiError, downloadBlob } from '../api'
+import { billingAccountMatches, billingAccountName, loadAllBillingAccounts } from '../adminBillingAccounts'
 
 const rows=ref<any[]>([]),accounts=ref<any[]>([]),summary=ref<any[]>([]),selected=ref<string[]>([])
 const accountId=ref(''),from=ref(''),to=ref(''),billingStatus=ref('')
@@ -25,17 +26,17 @@ function money(value:any,currency='HUF'){if(value==null)return'—';try{return n
 function billingProgressLabel(value:string){return({UNBILLED:'Nincs számlázva',PARTIALLY_BILLED:'Részben számlázva',ALL_RECEIVED_BILLED:'Minden beérkezett költség számlázva',NEW_UNBILLED_COSTS:'Új, még nem számlázott költség',WAITING_FOR_DHL_COST:'Nincs számlázható DHL költség',REVIEW_REQUIRED:'Felülvizsgálandó'} as any)[value]||value}
 function batchItemStatus(value:string){return({PENDING:'Hátralévő',RETRY_PENDING:'Újrapróbálásra vár',RUNNING:'Folyamatban',SUCCEEDED:'Sikeresen kiállítva',FAILED:'Sikertelen',REVIEW_REQUIRED:'Kézi ellenőrzés szükséges'} as any)[value]||value}
 function trackingList(value:any[]|undefined){return(value||[]).map((shipment:any)=>shipment.trackingNumber||shipment.id).join(', ')}
-function accountDisplayName(account:any){return[account?.companyName,account?.billingName,account?.contactName,account?.email].find(value=>String(value||'').trim())||'Ismeretlen ügyfél'}
+function accountDisplayName(account:any){return billingAccountName(account)}
 function accountBillingName(account:any){return account?.companyName||account?.billingName||null}
 function exclusionStatus(account:any){return account?.customerBillingExcluded?'Számlázásból kizárva':'Számlázandó'}
 function accountOptionLabel(account:any){const parts=[accountDisplayName(account),`Kapcsolattartó: ${account.contactName||'—'}`,`E-mail: ${account.email}`];if(account.taxNumber)parts.push(`Adószám: ${account.taxNumber}`);parts.push(exclusionStatus(account));return parts.join(' · ')}
 
 async function load(){loading.value=true;error.value='';try{const ownQuery=summaryQuery();ownQuery.delete('billingEligibility');const [list,total,own]=await Promise.all([api(`/api/admin/billing?${query()}`),api(`/api/admin/billing/summary?${summaryQuery()}`),api(`/api/admin/billing/summary/excluded?${ownQuery}`)]);rows.value=list.content||[];totalPages.value=list.totalPages||0;summary.value=total;ownCompanySummary.value=own;selected.value=selected.value.filter(id=>rows.value.some(x=>x.id===id&&!x.customerBillingExcluded&&['UNBILLED','NEW_UNBILLED_COSTS'].includes(x.billingProgressStatus)&&Number(x.unbilledCustomerNet)>0&&!x.incrementalBillingErrors?.length))}catch(e){error.value=e instanceof ApiError?e.message:'A számlázási adatok nem tölthetők be.'}finally{loading.value=false}}
-async function loadAccounts(){try{accounts.value=await api('/api/admin/accounts')}catch(e){error.value=e instanceof ApiError?e.message:'Az ügyfelek nem tölthetők be.'}}
+async function loadAccounts(){try{accounts.value=await loadAllBillingAccounts(page=>api(`/api/admin/accounts?page=${page}&size=100`))}catch(e){error.value=e instanceof ApiError?e.message:'Az ügyfelek nem tölthetők be.'}}
 const excludedAccounts=computed(()=>accounts.value.filter(account=>account.role==='CUSTOMER'&&account.customerBillingExcluded).sort((a,b)=>accountDisplayName(a).localeCompare(accountDisplayName(b),'hu')))
-const selectableAccounts=computed(()=>{const term=exclusionSearch.value.trim().toLocaleLowerCase('hu-HU');return accounts.value.filter(account=>{const searchable=[account.companyName,account.billingName,account.contactName,account.email,account.taxNumber].filter(Boolean).join(' ').toLocaleLowerCase('hu-HU');return account.role==='CUSTOMER'&&!account.customerBillingExcluded&&(!term||searchable.includes(term))}).sort((a,b)=>accountDisplayName(a).localeCompare(accountDisplayName(b),'hu')).slice(0,50)})
+const selectableAccounts=computed(()=>accounts.value.filter(account=>account.role==='CUSTOMER'&&billingAccountMatches(account,exclusionSearch.value)).sort((a,b)=>accountDisplayName(a).localeCompare(accountDisplayName(b),'hu')))
 async function setBillingExcluded(account:any,value:boolean){if(settingsLoading.value)return false;settingsLoading.value=true;error.value='';try{await api(`/api/admin/accounts/${account.id}/billing-excluded?value=${value}`,{method:'PATCH'});await Promise.all([loadAccounts(),load()]);return true}catch(e){error.value=e instanceof ApiError?e.message:'A számlázási beállítás nem menthető.';return false}finally{settingsLoading.value=false}}
-async function excludeSelectedAccount(){const account=accounts.value.find(value=>value.id===exclusionCandidateId.value);if(!account)return;if(await setBillingExcluded(account,true)){exclusionCandidateId.value='';exclusionSearch.value=''}}
+async function excludeSelectedAccount(){const account=accounts.value.find(value=>value.id===exclusionCandidateId.value);if(!account||account.customerBillingExcluded)return;if(await setBillingExcluded(account,true)){exclusionCandidateId.value='';exclusionSearch.value=''}}
 async function loadBillingoSettings(){try{billingoSettings.value=await api('/api/admin/billing/billingo/settings')}catch(e){error.value=e instanceof ApiError?e.message:'A Billingo beállítások nem tölthetők be.'}}
 async function saveBillingoSettings(){if(!billingoSettings.value||billingoSaving.value)return;billingoSaving.value=true;error.value='';try{const {apiKeyConfigured,...body}=billingoSettings.value;billingoSettings.value=await api('/api/admin/billing/billingo/settings',{method:'PUT',body:JSON.stringify(body)})}catch(e){error.value=e instanceof ApiError?e.message:'A Billingo beállítások nem menthetők.'}finally{billingoSaving.value=false}}
 async function testBillingo(){error.value='';try{billingoOptions.value=await api('/api/admin/billing/billingo/connection-test',{method:'POST'})}catch(e){error.value=e instanceof ApiError?e.message:'A Billingo kapcsolat nem ellenőrizhető.'}}
@@ -86,7 +87,7 @@ onBeforeUnmount(()=>{if(pollTimer)window.clearTimeout(pollTimer);if(globalBatchT
         <div class="exclusion-picker">
           <label>Ügyfél keresése<input v-model="exclusionSearch" type="search" placeholder="Cégnév, kapcsolattartó, e-mail vagy adószám"></label>
           <label>Ügyfél<select v-model="exclusionCandidateId"><option value="">Válassz ügyfelet…</option><option v-for="account in selectableAccounts" :key="account.id" :value="account.id">{{accountOptionLabel(account)}}</option></select></label>
-          <button :disabled="!exclusionCandidateId||settingsLoading" @click="excludeSelectedAccount">Kizárás a számlázásból</button>
+          <button :disabled="!exclusionCandidateId||accounts.find(account=>account.id===exclusionCandidateId)?.customerBillingExcluded||settingsLoading" @click="excludeSelectedAccount">Kizárás a számlázásból</button>
         </div>
         <h3>Kizárt fiókok</h3>
         <div class="exclusion-list"><div v-for="account in excludedAccounts" :key="account.id" class="exclusion-row"><div><strong>{{accountDisplayName(account)}}</strong><span>Cég-/számlázási név: {{accountBillingName(account)||'—'}}</span><span>Kapcsolattartó: {{account.contactName||'—'}}</span><span>E-mail: {{account.email}}</span><span v-if="account.taxNumber">Adószám: {{account.taxNumber}}</span><span>Állapot: {{exclusionStatus(account)}}</span></div><button class="secondary" :disabled="settingsLoading" @click="setBillingExcluded(account,false)">Eltávolítás</button></div><p v-if="!excludedAccounts.length" class="muted">Nincs kizárt felhasználó.</p></div>
