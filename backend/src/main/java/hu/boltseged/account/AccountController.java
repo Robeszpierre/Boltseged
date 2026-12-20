@@ -43,6 +43,7 @@ public class AccountController {
         request.pricingType() == null ? account.getPricingType() : request.pricingType(),
         request.pricingValue() == null ? account.getPricingValue() : request.pricingValue());
     account.setCustomerBillingExcluded(Boolean.TRUE.equals(request.customerBillingExcluded()));
+    if (request.customerType() != null) account.setCustomerType(request.customerType());
     return AccountView.from(repo.save(account));
   }
 
@@ -55,6 +56,7 @@ public class AccountController {
         request.pricingType() == null ? account.getPricingType() : request.pricingType(),
         request.pricingValue() == null ? account.getPricingValue() : request.pricingValue());
     if (request.customerBillingExcluded() != null) setBillingExcluded(account, request.customerBillingExcluded());
+    if (request.customerType() != null) account.setCustomerType(request.customerType());
     if (request.password() != null && !request.password().isBlank()) {
       account.setPasswordHash(enc.encode(request.password()));
     }
@@ -104,24 +106,31 @@ public class AccountController {
       String companyName, String taxNumber, String billingAddress, String contactName,
       @Email @NotBlank String email, @NotBlank @Size(min = 6, message = "A jelszónak legalább 6 karakterből kell állnia.") String password,
       @Pattern(regexp = "PERCENTAGE|FIXED") String pricingType, @PositiveOrZero BigDecimal pricingValue,
-      Boolean customerBillingExcluded) {}
+      Boolean customerBillingExcluded, @Pattern(regexp = "BUSINESS|PRIVATE_PERSON") String customerType) {}
 
   record UpdateAccountRequest(
       String companyName, String taxNumber, String billingAddress, String contactName,
       @Email @NotBlank String email, @Pattern(regexp = "^\\s*$|.{6,}", message = "A jelszónak legalább 6 karakterből kell állnia.") String password,
       @Pattern(regexp = "PERCENTAGE|FIXED") String pricingType, @PositiveOrZero BigDecimal pricingValue,
-      Boolean customerBillingExcluded) {}
+      Boolean customerBillingExcluded, @Pattern(regexp = "BUSINESS|PRIVATE_PERSON") String customerType) {
+    UpdateAccountRequest(String companyName, String taxNumber, String billingAddress, String contactName,
+        String email, String password, String pricingType, BigDecimal pricingValue, Boolean customerBillingExcluded) {
+      this(companyName, taxNumber, billingAddress, contactName, email, password, pricingType, pricingValue,
+          customerBillingExcluded, null);
+    }
+  }
 
   record PasswordRequest(@NotBlank @Size(min = 6, message = "A jelszónak legalább 6 karakterből kell állnia.") String password) {}
 
   record AccountView(
       UUID id, String displayName, String companyName, String billingName, String taxNumber, String billingAddress, String contactName, String email,
-      String pricingType, BigDecimal pricingValue, String role, boolean active, boolean customerBillingExcluded) {
+      String pricingType, BigDecimal pricingValue, String role, boolean active, boolean customerBillingExcluded,
+      String customerType) {
     static AccountView from(Account account) {
       return new AccountView(
           account.getId(), account.getDisplayName(), account.getCompanyName(), account.getBillingName(), account.getTaxNumber(), account.getBillingAddress(),
           account.getContactName(), account.getEmail(), account.getPricingType(), account.getPricingValue(),
-          account.getRole(), account.isActive(), account.isCustomerBillingExcluded());
+          account.getRole(), account.isActive(), account.isCustomerBillingExcluded(), account.getCustomerType());
     }
   }
 }

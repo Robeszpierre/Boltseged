@@ -1,0 +1,2 @@
+ALTER TABLE accounts
+    ADD COLUMN customer_type VARCHAR(20) NOT NULL DEFAULT 'BUSINESS';

@@ -9,6 +9,7 @@ import java.util.UUID;
 public class Account {
   @Id private UUID id; private String companyName; private String taxNumber; private String billingAddress;
   private String contactName; private String email; private String passwordHash; private String role;
+  private String customerType = "BUSINESS";
   private String senderCountryCode; private String senderPostalCode; private String senderCityName;
   private String senderAddressLine1; private String senderAddressLine2; private String senderStateOrProvinceCode; private String senderPhone;
   private String pickupCompanyName; private String pickupContactName; private String pickupCountryCode;
@@ -21,6 +22,8 @@ public class Account {
   public Account(String companyName,String email,String passwordHash,String role){this.id=UUID.randomUUID();this.companyName=companyName;this.email=email;this.passwordHash=passwordHash;this.role=role;this.pricingType="CUSTOMER".equals(role)?"FIXED":"PERCENTAGE";this.pricingValue="CUSTOMER".equals(role)?new BigDecimal("1000"):BigDecimal.ZERO;this.createdAt=Instant.now();this.updatedAt=this.createdAt;}
   public UUID getId(){return id;} public String getCompanyName(){return companyName;} public String getTaxNumber(){return taxNumber;} public String getBillingAddress(){return billingAddress;} public String getContactName(){return contactName;} public String getEmail(){return email;} public String getPasswordHash(){return passwordHash;} public String getRole(){return role;} public boolean isActive(){return active;} public void setActive(boolean v){active=v;} public boolean isCustomerBillingExcluded(){return customerBillingExcluded;} public void setCustomerBillingExcluded(boolean value){customerBillingExcluded=value;updatedAt=Instant.now();} public String getPricingType(){return pricingType;} public BigDecimal getPricingValue(){return pricingValue;}
   public String getBillingName(){return nonblank(companyName);}
+  public String getCustomerType(){return customerType;}
+  public void setCustomerType(String value){customerType=value;updatedAt=Instant.now();}
   public String getDisplayName(){String company=nonblank(companyName);if(company!=null)return company;String contact=nonblank(contactName);return contact!=null?contact:email;}
   public Long getBillingoPartnerId(){return billingoPartnerId;} public String getBillingoPartnerSyncStatus(){return billingoPartnerSyncStatus;} public String getBillingoPartnerFingerprint(){return billingoPartnerFingerprint;}
   public String getSenderCountryCode(){return senderCountryCode;} public String getSenderPostalCode(){return senderPostalCode;} public String getSenderCityName(){return senderCityName;} public String getSenderAddressLine1(){return senderAddressLine1;} public String getSenderAddressLine2(){return senderAddressLine2;} public String getSenderStateOrProvinceCode(){return senderStateOrProvinceCode;} public String getSenderPhone(){return senderPhone;}

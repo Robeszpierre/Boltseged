@@ -33,6 +33,10 @@ public class BillingoPartnerService {
         try {
             JsonNode response = plan.partnerId() == null ? client.createPartner(plan.payload())
                     : client.updatePartner(plan.partnerId(), plan.payload());
+            if (plan.snapshot().privatePerson() && response.hasNonNull("taxcode")
+                    && !response.path("taxcode").asText().isBlank())
+                throw new BillingoClient.BillingoException(
+                        "A Billingo partnernél adószám maradt; számlázás előtt ellenőrzés szükséges.", true);
             long partnerId = response.path("id").asLong(0);
             if (partnerId <= 0) throw new BillingoClient.BillingoException("A Billingo nem adott vissza partnerazonosítót.", true);
             transactions.executeWithoutResult(status -> accounts.findByIdForBillingUpdate(accountId).ifPresent(account -> {
@@ -58,6 +62,7 @@ public class BillingoPartnerService {
         address.put("city", snapshot.city()); address.put("address", snapshot.address());
         payload.putArray("emails").add(snapshot.email());
         if (snapshot.taxNumber() != null) payload.put("taxcode", snapshot.taxNumber());
+        if (snapshot.privatePerson()) payload.put("tax_type", "NO_TAX_NUMBER");
         String fingerprint = sha256(snapshot.toString());
         if (account.getBillingoPartnerId() != null && fingerprint.equals(account.getBillingoPartnerFingerprint()))
             return new Plan(account.getBillingoPartnerId(), fingerprint, snapshot, payload, false);
@@ -70,7 +75,10 @@ public class BillingoPartnerService {
     }
 
     public PartnerSnapshot validate(Account account) {
-        require(account.getCompanyName(), "A cégnév hiányzik.");
+        boolean privatePerson = "PRIVATE_PERSON".equals(account.getCustomerType());
+        String billingName = privatePerson && !nonblank(account.getCompanyName())
+                ? account.getContactName() : account.getCompanyName();
+        require(billingName, privatePerson ? "A számlázási név hiányzik." : "A cégnév hiányzik.");
         require(account.getEmail(), "A számlázási e-mail-cím hiányzik.");
         require(account.getSenderCountryCode(), "A számlázási ország hiányzik.");
         BillingAddressParser.Address billing = nonblank(account.getBillingAddress())
@@ -84,11 +92,14 @@ public class BillingoPartnerService {
         }
         String address = billing == null ? join(account.getSenderAddressLine1(), account.getSenderAddressLine2()) : billing.street();
         require(address, "A számlázási cím hiányzik.");
-        if ("HU".equalsIgnoreCase(account.getSenderCountryCode())) require(account.getTaxNumber(), "Magyar ügyfélnél az adószám kötelező.");
-        return new PartnerSnapshot(account.getCompanyName().trim(), blank(account.getTaxNumber()), account.getEmail().trim(),
+        if (privatePerson && nonblank(account.getTaxNumber()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Magánszemélynél ne adj meg adószámot.");
+        if (!privatePerson && "HU".equalsIgnoreCase(account.getSenderCountryCode()))
+            require(account.getTaxNumber(), "Magyar céges ügyfélnél az adószám kötelező.");
+        return new PartnerSnapshot(billingName.trim(), blank(account.getTaxNumber()), account.getEmail().trim(),
                 account.getSenderCountryCode().trim().toUpperCase(),
                 billing == null ? account.getSenderPostalCode().trim() : billing.postalCode(),
-                billing == null ? account.getSenderCityName().trim() : billing.city(), address);
+                billing == null ? account.getSenderCityName().trim() : billing.city(), address, privatePerson);
     }
     private static void require(String value, String message) { if (!nonblank(value)) throw new ResponseStatusException(HttpStatus.CONFLICT, message); }
     private static boolean nonblank(String value) { return value != null && !value.isBlank(); }
@@ -101,5 +112,10 @@ public class BillingoPartnerService {
     private record Plan(Long partnerId, String fingerprint, PartnerSnapshot snapshot, ObjectNode payload, boolean needsRemoteCall) {}
     public record PartnerResult(long partnerId, PartnerSnapshot snapshot) {}
     public record PartnerSnapshot(String companyName, String taxNumber, String email, String countryCode,
-                                  String postalCode, String city, String address) {}
+                                  String postalCode, String city, String address, boolean privatePerson) {
+        public PartnerSnapshot(String companyName, String taxNumber, String email, String countryCode,
+                               String postalCode, String city, String address) {
+            this(companyName, taxNumber, email, countryCode, postalCode, city, address, false);
+        }
+    }
 }

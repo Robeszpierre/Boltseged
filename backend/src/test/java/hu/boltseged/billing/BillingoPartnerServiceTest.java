@@ -68,6 +68,8 @@ class BillingoPartnerServiceTest {
         assertEquals(postal, address.path("post_code").asText());
         assertEquals(city, address.path("city").asText());
         assertEquals(street, address.path("address").asText());
+        assertEquals("12345678-2-42", payload.getValue().path("taxcode").asText());
+        assertFalse(payload.getValue().has("tax_type"));
     }
 
     static Stream<Arguments> addresses() {
@@ -90,5 +92,88 @@ class BillingoPartnerServiceTest {
                 null, null, null, null, null, null, null, null, null, null);
         ResponseStatusException error = assertThrows(ResponseStatusException.class, () -> service.validate(account));
         assertTrue(error.getReason().contains("számlázási cím nem bontható"));
+    }
+
+    @Test
+    void privatePersonWithoutTaxNumberCanSynchronizeWithoutTaxcode() {
+        AccountRepository accounts = mock(AccountRepository.class);
+        BillingoClient client = mock(BillingoClient.class);
+        PlatformTransactionManager manager = mock(PlatformTransactionManager.class);
+        when(manager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+        Account account = new Account("Gerlits Péterné", "person@example.com", "hash", "CUSTOMER");
+        account.setCustomerType("PRIVATE_PERSON");
+        account.updateCompanyProfile("Gerlits Péterné", null, "1029 Budapest, Gyöngyvér utca 48.", null,
+                "HU", "1029", "Budapest", "Másik utca 1.", null, null, null,
+                null, null, null, null, null, null, null, null, null, null);
+        when(accounts.findByIdForBillingUpdate(account.getId())).thenReturn(Optional.of(account));
+        when(accounts.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(client.createPartner(any())).thenReturn(new ObjectMapper().createObjectNode().put("id", 42));
+        BillingoPartnerService service = new BillingoPartnerService(accounts, client, new ObjectMapper(), new TransactionTemplate(manager));
+
+        assertTrue(service.validate(account).privatePerson());
+        service.synchronize(account.getId());
+        ArgumentCaptor<com.fasterxml.jackson.databind.node.ObjectNode> payload = ArgumentCaptor.forClass(com.fasterxml.jackson.databind.node.ObjectNode.class);
+        verify(client).createPartner(payload.capture());
+        assertEquals("NO_TAX_NUMBER", payload.getValue().path("tax_type").asText());
+        assertFalse(payload.getValue().has("taxcode"));
+        assertEquals("Gyöngyvér utca 48.", payload.getValue().path("address").path("address").asText());
+    }
+
+    @Test
+    void businessWithoutTaxNumberIsStillBlocked() {
+        BillingoPartnerService service = new BillingoPartnerService(mock(AccountRepository.class), mock(BillingoClient.class),
+                new ObjectMapper(), mock(TransactionTemplate.class));
+        Account account = new Account("Minta Kft", "billing@example.com", "hash", "CUSTOMER");
+        account.updateCompanyProfile("Minta Kft", null, "1029 Budapest, Gyöngyvér utca 48.", null,
+                "HU", "1029", "Budapest", "Másik utca 1.", null, null, null,
+                null, null, null, null, null, null, null, null, null, null);
+        assertEquals("BUSINESS", account.getCustomerType());
+        ResponseStatusException error = assertThrows(ResponseStatusException.class, () -> service.validate(account));
+        assertTrue(error.getReason().contains("adószám kötelező"));
+    }
+
+    @Test
+    void existingPartnerReceivesPrivatePersonUpdateWithoutTaxcode() {
+        AccountRepository accounts = mock(AccountRepository.class);
+        BillingoClient client = mock(BillingoClient.class);
+        PlatformTransactionManager manager = mock(PlatformTransactionManager.class);
+        when(manager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+        Account account = new Account("Minta Név", "person@example.com", "hash", "CUSTOMER");
+        account.completeBillingoPartnerSync(42L, "former-business-fingerprint");
+        account.setCustomerType("PRIVATE_PERSON");
+        account.updateCompanyProfile("Minta Név", null, "1029 Budapest, Gyöngyvér utca 48.", null,
+                "HU", "1029", "Budapest", "Másik utca 1.", null, null, null,
+                null, null, null, null, null, null, null, null, null, null);
+        when(accounts.findByIdForBillingUpdate(account.getId())).thenReturn(Optional.of(account));
+        when(accounts.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(client.updatePartner(eq(42L), any())).thenReturn(new ObjectMapper().createObjectNode().put("id", 42));
+        BillingoPartnerService service = new BillingoPartnerService(accounts, client, new ObjectMapper(), new TransactionTemplate(manager));
+
+        assertEquals(42, service.synchronize(account.getId()).partnerId());
+        ArgumentCaptor<com.fasterxml.jackson.databind.node.ObjectNode> payload = ArgumentCaptor.forClass(com.fasterxml.jackson.databind.node.ObjectNode.class);
+        verify(client).updatePartner(eq(42L), payload.capture());
+        assertEquals("NO_TAX_NUMBER", payload.getValue().path("tax_type").asText());
+        assertFalse(payload.getValue().has("taxcode"));
+    }
+
+    @Test
+    void privatePersonSyncStopsIfBillingoStillReturnsOldTaxcode() {
+        AccountRepository accounts = mock(AccountRepository.class);
+        BillingoClient client = mock(BillingoClient.class);
+        PlatformTransactionManager manager = mock(PlatformTransactionManager.class);
+        when(manager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+        Account account = new Account("Minta Név", "person@example.com", "hash", "CUSTOMER");
+        account.setCustomerType("PRIVATE_PERSON");
+        account.updateCompanyProfile("Minta Név", null, "1029 Budapest, Gyöngyvér utca 48.", null,
+                "HU", "1029", "Budapest", "Másik utca 1.", null, null, null,
+                null, null, null, null, null, null, null, null, null, null);
+        when(accounts.findByIdForBillingUpdate(account.getId())).thenReturn(Optional.of(account));
+        when(accounts.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(client.createPartner(any())).thenReturn(new ObjectMapper().createObjectNode()
+                .put("id", 42).put("taxcode", "12345678-2-42"));
+        BillingoPartnerService service = new BillingoPartnerService(accounts, client, new ObjectMapper(), new TransactionTemplate(manager));
+
+        assertThrows(ResponseStatusException.class, () -> service.synchronize(account.getId()));
+        assertEquals("REVIEW_REQUIRED", account.getBillingoPartnerSyncStatus());
     }
 }

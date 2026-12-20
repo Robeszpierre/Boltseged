@@ -194,6 +194,30 @@ class CustomerInvoiceServiceTest {
         assertEquals(new BigDecimal("31035"), previews.getFirst().agreedCustomerTotal());
     }
 
+    @Test
+    void privatePersonWithoutTaxNumberIsEligibleInSharedInvoicePreview() throws Exception {
+        Fixture fixture = new Fixture();
+        fixture.account.setCustomerType("PRIVATE_PERSON");
+        fixture.account.updateCompanyProfile("Gerlits Péterné", null, "1029 Budapest, Gyöngyvér utca 48.", null,
+                "HU", "1029", "Budapest", "Másik utca 1.", null, null, null,
+                null, null, null, null, null, null, null, null, null, null);
+        BillingoPartnerService validator = new BillingoPartnerService(mock(AccountRepository.class), mock(BillingoClient.class),
+                fixture.json, mock(TransactionTemplate.class));
+        when(fixture.partners.validate(fixture.account)).thenAnswer(invocation -> validator.validate(fixture.account));
+        when(fixture.shipments.findAllById(anyCollection())).thenReturn(List.of(fixture.shipment));
+        when(fixture.incremental.selectAll(anyCollection())).thenReturn(Map.of(
+                fixture.shipment.getId(), fixture.selection(fixture.shipment, new BigDecimal("10000"))));
+        when(fixture.calculator.calculateSources(anyList(), eq(fixture.settings))).thenReturn(new CustomerInvoiceCalculator.Result(
+                List.of(), new BigDecimal("10000"), new BigDecimal("10000"), BigDecimal.ZERO,
+                new BigDecimal("10000"), null, List.of()));
+
+        CustomerInvoiceService.Preview preview = fixture.service.preview(
+                List.of(fixture.shipment.getId()), LocalDate.of(2026, 11, 30)).getFirst();
+        assertTrue(preview.errors().isEmpty());
+        assertTrue(preview.partner().privatePerson());
+        assertNull(preview.partner().taxNumber());
+    }
+
     private static class Fixture {
         final ObjectMapper json = new ObjectMapper().findAndRegisterModules();
         final ShipmentRepository shipments = mock(ShipmentRepository.class);
