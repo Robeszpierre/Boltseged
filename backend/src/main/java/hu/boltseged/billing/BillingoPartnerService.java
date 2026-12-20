@@ -73,15 +73,22 @@ public class BillingoPartnerService {
         require(account.getCompanyName(), "A cégnév hiányzik.");
         require(account.getEmail(), "A számlázási e-mail-cím hiányzik.");
         require(account.getSenderCountryCode(), "A számlázási ország hiányzik.");
-        require(account.getSenderPostalCode(), "A számlázási irányítószám hiányzik.");
-        require(account.getSenderCityName(), "A számlázási város hiányzik.");
-        String address = nonblank(account.getBillingAddress()) ? account.getBillingAddress().trim()
-                : join(account.getSenderAddressLine1(), account.getSenderAddressLine2());
+        BillingAddressParser.Address billing = nonblank(account.getBillingAddress())
+                ? BillingAddressParser.parse(account.getBillingAddress()) : null;
+        if (nonblank(account.getBillingAddress()) && billing == null)
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "A számlázási cím nem bontható irányítószámra, városra és utcacímre. Ellenőrizd a cégadatokat.");
+        if (billing == null) {
+            require(account.getSenderPostalCode(), "A számlázási irányítószám hiányzik.");
+            require(account.getSenderCityName(), "A számlázási város hiányzik.");
+        }
+        String address = billing == null ? join(account.getSenderAddressLine1(), account.getSenderAddressLine2()) : billing.street();
         require(address, "A számlázási cím hiányzik.");
         if ("HU".equalsIgnoreCase(account.getSenderCountryCode())) require(account.getTaxNumber(), "Magyar ügyfélnél az adószám kötelező.");
         return new PartnerSnapshot(account.getCompanyName().trim(), blank(account.getTaxNumber()), account.getEmail().trim(),
-                account.getSenderCountryCode().trim().toUpperCase(), account.getSenderPostalCode().trim(),
-                account.getSenderCityName().trim(), address);
+                account.getSenderCountryCode().trim().toUpperCase(),
+                billing == null ? account.getSenderPostalCode().trim() : billing.postalCode(),
+                billing == null ? account.getSenderCityName().trim() : billing.city(), address);
     }
     private static void require(String value, String message) { if (!nonblank(value)) throw new ResponseStatusException(HttpStatus.CONFLICT, message); }
     private static boolean nonblank(String value) { return value != null && !value.isBlank(); }
