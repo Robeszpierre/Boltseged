@@ -82,6 +82,19 @@ class DhlCustomsChargeClassificationTest {
         assertEquals(new BigDecimal("17780.00"), amount(selection, "CUSTOMS_PERSONALIZED_CLEARANCE"));
     }
 
+    @Test
+    void faroeIslandsTracking4981279973AddsFixedMarkupToActualFreightOnce() {
+        Shipment shipment = shipment("FO");
+        DhlInvoiceShipmentLine freight = line(shipment, "P", "EXPRESS WORLDWIDE", "14504", "FREIGHT");
+
+        IncrementalBillingService.Selection selected = selection(shipment, freight);
+
+        assertTrue(selected.errors().isEmpty());
+        assertEquals(new BigDecimal("14504.00"), selected.dhlNetCost());
+        assertEquals(new BigDecimal("1000.00"), selected.freightMarkup());
+        assertEquals(new BigDecimal("15504.00"), selected.netTotal());
+    }
+
     private static IncrementalBillingService.Selection selection(Shipment shipment, DhlInvoiceShipmentLine... source) {
         DhlInvoiceShipmentLineRepository lines = mock(DhlInvoiceShipmentLineRepository.class);
         CustomerInvoiceDhlLineRepository lineAllocations = mock(CustomerInvoiceDhlLineRepository.class);
@@ -91,7 +104,8 @@ class DhlCustomsChargeClassificationTest {
         when(lineAllocations.findByShipmentIdIn(anyCollection())).thenReturn(List.of());
         when(shipmentAllocations.findByShipmentIdIn(anyCollection())).thenReturn(List.of());
         when(breakdowns.parameters(eq(shipment), anyList())).thenReturn(new CustomerBillingBreakdownService.Parameters(
-                shipment.getMasterTrackingNumber(), shipment.getShipDate(), "US", "32405", "P", "DDP", 1,
+                shipment.getMasterTrackingNumber(), shipment.getShipDate(),
+                shipment.getRecipient().contains("FO") ? "FO" : "US", "32405", "P", "DDP", 1,
                 List.of(), null, null, null, List.of()));
         return new IncrementalBillingService(lines, lineAllocations, shipmentAllocations, breakdowns,
                 new ObjectMapper().findAndRegisterModules(), new BigDecimal("1000"))
@@ -99,9 +113,12 @@ class DhlCustomsChargeClassificationTest {
     }
 
     private static Shipment shipment() {
+        return shipment("US");
+    }
+    private static Shipment shipment(String destinationCountry) {
         Account account = new Account("Teszt Kft", UUID.randomUUID() + "@example.com", "hash", "CUSTOMER");
         Shipment shipment = new Shipment(account, UUID.randomUUID().toString(), "P", LocalDate.of(2026, 10, 27),
-                "{\"countryCode\":\"HU\"}", "{\"countryCode\":\"US\"}",
+                "{\"countryCode\":\"HU\"}", "{\"countryCode\":\"" + destinationCountry + "\"}",
                 List.of(new Shipment.PackageInput(BigDecimal.ONE, BigDecimal.TEN, BigDecimal.TEN, BigDecimal.TEN)));
         shipment.complete("2392939883", "dhl", List.of("piece"), BigDecimal.ONE, "HUF");
         return shipment;

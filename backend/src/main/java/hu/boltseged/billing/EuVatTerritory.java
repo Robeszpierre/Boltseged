@@ -10,8 +10,7 @@ final class EuVatTerritory {
             "AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU",
             "IE", "IT", "LV", "LT", "LU", "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE");
     private static final Set<String> SPECIAL_TERRITORY_CODES = Set.of(
-            "AX", "BL", "GF", "GP", "MF", "MQ", "NC", "PF", "PM", "RE", "TF", "YT", "GI",
-            "GG", "IM", "JE", "FO", "GL");
+            "AX", "BL", "GF", "GP", "MF", "MQ", "NC", "PF", "PM", "RE", "TF", "YT");
 
     private EuVatTerritory() {}
 

@@ -43,6 +43,38 @@ class CustomerInvoiceCalculatorTest {
     }
 
     @Test
+    void faroeIslandsFreightAndCustomsServicesUseNonEuEukTreatment() throws Exception {
+        CustomerBillingBreakdown freight = breakdown("FO", "100", "15504",
+                new CustomerBillingBreakdownService.Item("FREIGHT", "Nemzetközi csomagszállítás", new BigDecimal("15504")));
+        CustomerInvoiceCalculator.Result freightResult = calculator.calculate(List.of(freight), settings());
+        assertTrue(freightResult.errors().isEmpty());
+        assertEquals(new BigDecimal("15504.00"), freightResult.netTotal());
+        assertEquals("EUK", freightResult.items().getFirst().vatCode());
+        assertEquals(new BigDecimal("0.00"), freightResult.vatTotal());
+
+        CustomerBillingBreakdown service = breakdown("FO", "100", "3000",
+                new CustomerBillingBreakdownService.Item("DD_HANDLING", "DDP ügyintézési díj", new BigDecimal("1000")),
+                new CustomerBillingBreakdownService.Item("CUSTOMS_PERSONALIZED_CLEARANCE", "Személyre szabott vámügyintézés", new BigDecimal("1000")),
+                new CustomerBillingBreakdownService.Item("CUSTOMS_WAREHOUSING", "Vámraktározás", new BigDecimal("1000")));
+        CustomerInvoiceCalculator.Result serviceResult = calculator.calculate(List.of(service), settings());
+        assertTrue(serviceResult.errors().isEmpty());
+        assertEquals(List.of("EUK", "EUK", "EUK"), serviceResult.items().stream().map(CustomerInvoiceCalculator.InvoiceItem::vatCode).toList());
+        assertEquals(new BigDecimal("0.00"), serviceResult.vatTotal());
+    }
+
+    @Test
+    void greenlandAlsoUsesNonEuWhileEuAndAmbiguousTerritoriesKeepTheirRules() {
+        assertEquals(EuVatTerritory.Result.NON_EU, EuVatTerritory.resolve("FO", "100"));
+        assertEquals(EuVatTerritory.Result.NON_EU, EuVatTerritory.resolve("GL", "3900"));
+        for (String country : List.of("GI", "GG", "IM", "JE"))
+            assertEquals(EuVatTerritory.Result.NON_EU, EuVatTerritory.resolve(country, ""));
+        assertEquals(EuVatTerritory.Result.NON_EU, EuVatTerritory.resolve("US", "94703"));
+        assertEquals(EuVatTerritory.Result.NON_EU, EuVatTerritory.resolve("GB", "SW1A"));
+        assertEquals(EuVatTerritory.Result.EU, EuVatTerritory.resolve("DE", "10115"));
+        assertEquals(EuVatTerritory.Result.REVIEW_REQUIRED, EuVatTerritory.resolve("ES", "35001"));
+    }
+
+    @Test
     void mixedEuAndNonEuFreightKeepsSeparateVatItems() throws Exception {
         var eu = breakdown("AT", "1010", "1000", new CustomerBillingBreakdownService.Item("FREIGHT", "Fuvar", new BigDecimal("1000")));
         var export = breakdown("US", "94703", "2000", new CustomerBillingBreakdownService.Item("FREIGHT", "Fuvar", new BigDecimal("2000")));
