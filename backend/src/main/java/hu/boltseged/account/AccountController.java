@@ -115,11 +115,11 @@ public class AccountController {
   record PasswordRequest(@NotBlank @Size(min = 6, message = "A jelszónak legalább 6 karakterből kell állnia.") String password) {}
 
   record AccountView(
-      UUID id, String companyName, String taxNumber, String billingAddress, String contactName, String email,
+      UUID id, String displayName, String companyName, String billingName, String taxNumber, String billingAddress, String contactName, String email,
       String pricingType, BigDecimal pricingValue, String role, boolean active, boolean customerBillingExcluded) {
     static AccountView from(Account account) {
       return new AccountView(
-          account.getId(), account.getCompanyName(), account.getTaxNumber(), account.getBillingAddress(),
+          account.getId(), account.getDisplayName(), account.getCompanyName(), account.getBillingName(), account.getTaxNumber(), account.getBillingAddress(),
           account.getContactName(), account.getEmail(), account.getPricingType(), account.getPricingValue(),
           account.getRole(), account.isActive(), account.isCustomerBillingExcluded());
     }

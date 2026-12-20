@@ -240,7 +240,8 @@ public class CustomerInvoiceService {
         errors.addAll(calculated.errors());
         LocalDate fulfillment = fulfillmentDate == null ? LocalDate.now(ZoneId.of("Europe/Budapest")) : fulfillmentDate;
         LocalDate due = LocalDate.now(ZoneId.of("Europe/Budapest")).plusDays(settings.getPaymentDeadlineDays());
-        return new Preview(null, null, account.getId(), account.getCompanyName(), partner,
+        return new Preview(null, null, account.getId(), account.getDisplayName(), account.getCompanyName(),
+                account.getBillingName(), account.getContactName(), account.getEmail(), account.getTaxNumber(), partner,
                 groupSources.isEmpty() ? group.getFirst().getCurrency() : selections.get(group.getFirst().getId()).currency(),
                 fulfillment, due, shipmentViews, calculated.items(), calculated.agreedCustomerTotal(),
                 calculated.netTotal(), calculated.vatTotal(), calculated.grossTotal(), calculated.invoiceComment(), List.copyOf(errors));
@@ -364,13 +365,15 @@ public class CustomerInvoiceService {
     }
     public record ShipmentPreview(UUID id, String trackingNumber, LocalDate shipmentDate, BigDecimal total,
                                   String currency, List<CustomerBillingBreakdownService.Item> items, String billingProgressStatus) {}
-    public record Preview(UUID invoiceId, String vendorId, UUID accountId, String company,
+    public record Preview(UUID invoiceId, String vendorId, UUID accountId, String customerDisplayName,
+                          String company, String billingName, String contactName, String email, String taxNumber,
                           BillingoPartnerService.PartnerSnapshot partner, String currency,
                           LocalDate fulfillmentDate, LocalDate dueDate, List<ShipmentPreview> shipments,
                           List<CustomerInvoiceCalculator.InvoiceItem> items, BigDecimal agreedCustomerTotal,
                           BigDecimal netTotal, BigDecimal vatTotal, BigDecimal grossTotal, String invoiceComment,
                           List<String> errors) {
-        Preview withInvoiceId(UUID id, String vendor) { return new Preview(id, vendor, accountId, company, partner, currency,
+        Preview withInvoiceId(UUID id, String vendor) { return new Preview(id, vendor, accountId, customerDisplayName,
+                company, billingName, contactName, email, taxNumber, partner, currency,
                 fulfillmentDate, dueDate, shipments, items, agreedCustomerTotal, netTotal, vatTotal, grossTotal,
                 invoiceComment, errors); }
     }

@@ -32,7 +32,8 @@ class BillingBatchServiceTest {
         when(settings.findById((short) 1)).thenReturn(Optional.of(configured));
 
         Account first = new Account("Első Kft", "first@example.com", "hash", "CUSTOMER");
-        Account second = new Account("Második Kft", "second@example.com", "hash", "CUSTOMER");
+        Account second = new Account(null, "second@example.com", "hash", "CUSTOMER");
+        second.updateCompanyProfile(null, null, null, "Nagy Anna Mária");
         Account excluded = new Account("Saját Kft", "own@example.com", "hash", "CUSTOMER");
         excluded.setCustomerBillingExcluded(true);
         Shipment firstHuf = shipment(first, "HUF", "A-HUF");
@@ -61,6 +62,8 @@ class BillingBatchServiceTest {
         assertEquals(3, view.totalInvoices());
         assertEquals(3, view.distinctShipments());
         assertTrue(view.automaticEmail());
+        assertTrue(view.items().stream().anyMatch(item -> "Nagy Anna Mária".equals(item.customerDisplayName())
+                && "second@example.com".equals(item.email())));
         assertEquals(1, view.skipped().size());
         assertTrue(view.skipped().getFirst().reasons().stream().anyMatch(reason -> reason.contains("kizárt")));
         verify(invoiceService, never()).prepare(anyCollection(), any());
@@ -87,7 +90,9 @@ class BillingBatchServiceTest {
     }
 
     private static CustomerInvoiceService.Preview preview(Account account, String currency, Shipment shipment, LocalDate date) {
-        return new CustomerInvoiceService.Preview(null, null, account.getId(), account.getCompanyName(), null, currency,
+        return new CustomerInvoiceService.Preview(null, null, account.getId(), account.getDisplayName(),
+                account.getCompanyName(), account.getBillingName(), account.getContactName(), account.getEmail(),
+                account.getTaxNumber(), null, currency,
                 date, date.plusDays(8), List.of(new CustomerInvoiceService.ShipmentPreview(shipment.getId(),
                 shipment.getMasterTrackingNumber(), shipment.getShipDate(), new BigDecimal("1100"), currency, List.of(), "UNBILLED")),
                 List.of(), new BigDecimal("1100"), new BigDecimal("1100"), BigDecimal.ZERO,

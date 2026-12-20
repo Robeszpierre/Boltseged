@@ -168,7 +168,7 @@ public class BillingBatchService {
                 if (reasons.isEmpty()) reasons.add("Nincs új, számlázható DHL költség.");
             }
             if (!reasons.isEmpty()) {
-                skipped.add(new Skipped(shipment.getId(), shipment.getMasterTrackingNumber(), List.copyOf(reasons)));
+                skipped.add(Skipped.from(shipment, reasons));
             } else groups.computeIfAbsent(new Key(shipment.getAccount().getId(), selection.currency()), ignored -> new ArrayList<>()).add(shipment);
         }
         List<PlannedItem> planned = new ArrayList<>();
@@ -180,7 +180,7 @@ public class BillingBatchService {
                 CustomerInvoiceService.Preview preview = previews.get(entry.getKey());
                 if (preview == null || !preview.errors().isEmpty()) {
                     List<String> errors = preview == null ? List.of("Az előnézet nem készíthető el.") : preview.errors();
-                    entry.getValue().forEach(s -> skipped.add(new Skipped(s.getId(), s.getMasterTrackingNumber(), errors)));
+                    entry.getValue().forEach(s -> skipped.add(Skipped.from(s, errors)));
                     continue;
                 }
                 Set<UUID> lineIds = new TreeSet<>(); BigDecimal dhlNet = BigDecimal.ZERO;
@@ -214,7 +214,10 @@ public class BillingBatchService {
         List<ItemView> itemViews = batch.getItems().stream().map(item -> {
             CustomerInvoiceService.Preview preview = read(item.getPreviewJson(), CustomerInvoiceService.Preview.class);
             CustomerInvoice invoice = item.getCustomerInvoiceId() == null ? null : invoices.findById(item.getCustomerInvoiceId()).orElse(null);
-            return new ItemView(item.getId(), item.getAccount().getId(), preview.company(), item.getCurrency(),
+            Account account = item.getAccount();
+            return new ItemView(item.getId(), account.getId(), account.getDisplayName(), account.getCompanyName(),
+                    account.getBillingName(), account.getContactName(), account.getEmail(), account.getTaxNumber(),
+                    account.isCustomerBillingExcluded(), item.getCurrency(),
                     readIds(item.getShipmentIds()).size(), item.getCustomerNet(), preview.vatTotal(), preview.grossTotal(), item.getDhlNet(), item.getNetMargin(),
                     item.getStatus(), item.getCustomerInvoiceId(), invoice == null ? null : invoice.getInvoiceNumber(), item.getSafeError());
         }).toList();
@@ -249,8 +252,17 @@ public class BillingBatchService {
     private record Plan(List<PlannedItem> items, List<Skipped> skipped, List<CurrencyTotal> totals, boolean automaticEmail, String fingerprint) {}
     private record ItemWork(UUID itemId, UUID batchId, UUID adminId, LocalDate fulfillmentDate, List<UUID> shipmentIds, List<UUID> lineIds, UUID invoiceId, boolean retryRequested) {}
     public record CurrencyTotal(String currency, BigDecimal net, BigDecimal vat, BigDecimal gross, BigDecimal dhlNet, BigDecimal netMargin) {}
-    public record Skipped(UUID shipmentId, String trackingNumber, List<String> reasons) {}
-    public record ItemView(UUID id, UUID accountId, String company, String currency, int shipmentCount,
+    public record Skipped(UUID shipmentId, UUID accountId, String customerDisplayName, String email,
+                          String trackingNumber, List<String> reasons) {
+        static Skipped from(Shipment shipment, List<String> reasons) {
+            Account account = shipment.getAccount();
+            return new Skipped(shipment.getId(), account.getId(), account.getDisplayName(), account.getEmail(),
+                    shipment.getMasterTrackingNumber(), List.copyOf(reasons));
+        }
+    }
+    public record ItemView(UUID id, UUID accountId, String customerDisplayName, String company, String billingName,
+                           String contactName, String email, String taxNumber, boolean customerBillingExcluded,
+                           String currency, int shipmentCount,
                            BigDecimal customerNet, BigDecimal vat, BigDecimal gross, BigDecimal dhlNet, BigDecimal netMargin, String status,
                            UUID invoiceId, String invoiceNumber, String error) {}
     public record BatchView(UUID id, String status, LocalDate fulfillmentDate, boolean automaticEmail,
