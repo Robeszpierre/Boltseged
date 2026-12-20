@@ -110,6 +110,26 @@ class CustomerInvoiceCalculatorTest {
     }
 
     @Test
+    void wjAndWkUseTheSameDestinationBasedServiceVatPolicyAsDd() throws Exception {
+        CustomerBillingBreakdown eu = breakdown("DE", "10115", "3000",
+                new CustomerBillingBreakdownService.Item("CUSTOMS_PERSONALIZED_CLEARANCE", "Személyre szabott vámügyintézés", new BigDecimal("1000")),
+                new CustomerBillingBreakdownService.Item("CUSTOMS_WAREHOUSING", "Vámraktározás", new BigDecimal("2000")));
+        CustomerBillingBreakdown nonEu = breakdown("US", "94703", "3000",
+                new CustomerBillingBreakdownService.Item("CUSTOMS_PERSONALIZED_CLEARANCE", "Személyre szabott vámügyintézés", new BigDecimal("1000")),
+                new CustomerBillingBreakdownService.Item("CUSTOMS_WAREHOUSING", "Vámraktározás", new BigDecimal("2000")));
+
+        CustomerInvoiceCalculator.Result euResult = calculator.calculate(List.of(eu), settings());
+        CustomerInvoiceCalculator.Result nonEuResult = calculator.calculate(List.of(nonEu), settings());
+
+        assertTrue(euResult.errors().isEmpty());
+        assertEquals(List.of("27%", "27%"), euResult.items().stream().map(CustomerInvoiceCalculator.InvoiceItem::vatCode).toList());
+        assertEquals(new BigDecimal("810.00"), euResult.vatTotal());
+        assertTrue(nonEuResult.errors().isEmpty());
+        assertEquals(List.of("EUK", "EUK"), nonEuResult.items().stream().map(CustomerInvoiceCalculator.InvoiceItem::vatCode).toList());
+        assertEquals(new BigDecimal("0.00"), nonEuResult.vatTotal());
+    }
+
+    @Test
     void missingUnknownCategoryTaxMappingBlocksIssuance() throws Exception {
         CustomerBillingBreakdown breakdown = breakdown("US", "94703", "1000",
                 new CustomerBillingBreakdownService.Item("OTHER", "Ismeretlen", new BigDecimal("1000")));

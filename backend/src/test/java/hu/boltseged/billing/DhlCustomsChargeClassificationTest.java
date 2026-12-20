@@ -36,7 +36,7 @@ class DhlCustomsChargeClassificationTest {
     }
 
     @Test
-    void mapsXbOnlyToImportVatAndRejectsUnknownCustomsCodes() {
+    void mapsXbWjAndWkSeparatelyAndRejectsUnknownCustomsCodes() {
         Shipment shipment = shipment();
         DhlInvoiceShipmentLine known = duties(shipment, "20682");
         known.addCharge(charge(known, 1, "XB", "IMPORT/EXPORT ÁFA", "18682"));
@@ -47,19 +47,47 @@ class DhlCustomsChargeClassificationTest {
         assertEquals(BigDecimal.ZERO.setScale(2), amount(mapped, "CUSTOMS_DUTY"));
         assertEquals(BigDecimal.ZERO.setScale(2), amount(mapped, "IMPORT_REGULATORY_FEES"));
 
+        DhlInvoiceShipmentLine services = duties(shipment, "300");
+        services.addCharge(charge(services, 1, "WJ", "CUSTOMIZED CLEARANCE", "100"));
+        services.addCharge(charge(services, 2, "WK", "BONDED STORAGE", "200"));
+        IncrementalBillingService.Selection serviceSelection = selection(shipment, services);
+        assertTrue(serviceSelection.errors().isEmpty());
+        assertEquals(new BigDecimal("100.00"), amount(serviceSelection, "CUSTOMS_PERSONALIZED_CLEARANCE"));
+        assertEquals(new BigDecimal("200.00"), amount(serviceSelection, "CUSTOMS_WAREHOUSING"));
+
         DhlInvoiceShipmentLine unknown = duties(shipment, "100");
-        unknown.addCharge(charge(unknown, 1, "WJ", "ISMERETLEN", "100"));
+        unknown.addCharge(charge(unknown, 1, "ZZ", "ISMERETLEN", "100"));
         IncrementalBillingService.Selection blocked = selection(shipment, unknown);
-        assertTrue(blocked.errors().stream().anyMatch(value -> value.contains("WJ")));
+        assertTrue(blocked.errors().stream().anyMatch(value -> value.contains("ZZ")));
         assertFalse(blocked.billable());
     }
 
-    private static IncrementalBillingService.Selection selection(Shipment shipment, DhlInvoiceShipmentLine line) {
+    @Test
+    void productionRegression3485863500KeepsWjSeparateAndAppliesOnlyFreightAndDdMarkups() {
+        Shipment shipment = shipment();
+        DhlInvoiceShipmentLine freight = line(shipment, "P", "EXPRESS WORLDWIDE", "23483", "FREIGHT");
+        DhlInvoiceShipmentLine customs = duties(shipment, "24128");
+        customs.addCharge(charge(customs, 1, "XX", "IMPORT/EXPORT VÁM", "3903"));
+        customs.addCharge(charge(customs, 2, "XK", "EGYÉB IMPORT HATÓSÁGI DÍJAK", "445"));
+        customs.addCharge(charge(customs, 3, "DD", "DUTY TAX PAID", "2000"));
+        customs.addCharge(charge(customs, 4, "WJ", "CUSTOMIZED CLEARANCE", "17780"));
+
+        IncrementalBillingService.Selection selection = selection(shipment, freight, customs);
+
+        assertTrue(selection.errors().isEmpty());
+        assertEquals(new BigDecimal("47611.00"), selection.dhlNetCost());
+        assertEquals(new BigDecimal("1000.00"), selection.freightMarkup());
+        assertEquals(new BigDecimal("1000.00"), selection.ddMarkup());
+        assertEquals(new BigDecimal("49611.00"), selection.netTotal());
+        assertEquals(new BigDecimal("17780.00"), amount(selection, "CUSTOMS_PERSONALIZED_CLEARANCE"));
+    }
+
+    private static IncrementalBillingService.Selection selection(Shipment shipment, DhlInvoiceShipmentLine... source) {
         DhlInvoiceShipmentLineRepository lines = mock(DhlInvoiceShipmentLineRepository.class);
         CustomerInvoiceDhlLineRepository lineAllocations = mock(CustomerInvoiceDhlLineRepository.class);
         CustomerInvoiceShipmentRepository shipmentAllocations = mock(CustomerInvoiceShipmentRepository.class);
         CustomerBillingBreakdownService breakdowns = mock(CustomerBillingBreakdownService.class);
-        when(lines.findByShipmentIdIn(anyCollection())).thenReturn(List.of(line));
+        when(lines.findByShipmentIdIn(anyCollection())).thenReturn(List.of(source));
         when(lineAllocations.findByShipmentIdIn(anyCollection())).thenReturn(List.of());
         when(shipmentAllocations.findByShipmentIdIn(anyCollection())).thenReturn(List.of());
         when(breakdowns.parameters(eq(shipment), anyList())).thenReturn(new CustomerBillingBreakdownService.Parameters(
@@ -79,10 +107,14 @@ class DhlCustomsChargeClassificationTest {
         return shipment;
     }
     private static DhlInvoiceShipmentLine duties(Shipment shipment, String net) {
+        return line(shipment, "Z", "DUTIES & TAXES", net, "DUTIES_TAXES");
+    }
+    private static DhlInvoiceShipmentLine line(Shipment shipment, String productCode, String productName,
+                                               String net, String classification) {
         BigDecimal value = new BigDecimal(net);
         return new DhlInvoiceShipmentLine(mock(DhlInvoiceImport.class), shipment, shipment.getMasterTrackingNumber(),
-                shipment.getShipDate(), "Z", "DUTIES & TAXES", 1, "HUF", value, value, BigDecimal.ZERO,
-                BigDecimal.ZERO, value, "DUTIES_TAXES", "MATCHED", UUID.randomUUID().toString(), "{}");
+                shipment.getShipDate(), productCode, productName, 1, "HUF", value, value, BigDecimal.ZERO,
+                BigDecimal.ZERO, value, classification, "MATCHED", UUID.randomUUID().toString(), "{}");
     }
     private static DhlInvoiceCharge charge(DhlInvoiceShipmentLine line, int position, String code, String name, String amount) {
         BigDecimal value = new BigDecimal(amount);

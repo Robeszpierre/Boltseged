@@ -29,7 +29,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @WebMvcTest(controllers = {ShipmentController.class, AccountController.class, AdminBillingController.class,
         BillingSummaryController.class, AdminShipmentController.class, DhlInvoiceAdminController.class,
-        BillingoAdminController.class, CustomerInvoiceAdminController.class})
+        BillingoAdminController.class, CustomerInvoiceAdminController.class, BillingBatchController.class})
 @Import(hu.boltseged.config.SecurityConfig.class)
 class AuthorizationHttpTest {
     @Autowired MockMvc mvc;
@@ -49,6 +49,10 @@ class AuthorizationHttpTest {
     @MockBean BillingoProperties billingoProperties;
     @MockBean BillingoClient billingoClient;
     @MockBean CustomerInvoiceService customerInvoiceService;
+    @MockBean IssuedBillingTotalsService issuedBillingTotalsService;
+    @MockBean BillingBatchRepository billingBatchRepository;
+    @MockBean BillingBatchService billingBatchService;
+    @MockBean BillingBatchWorker billingBatchWorker;
 
     Account admin = new Account("Admin", "admin@test.local", "hash", "ADMIN");
     Account a = new Account("A", "a@test.local", "hash", "CUSTOMER");
@@ -98,6 +102,9 @@ class AuthorizationHttpTest {
         mvc.perform(get("/api/admin/billing/billingo/settings").with(authentication(auth(a)))).andExpect(status().isForbidden());
         mvc.perform(post("/api/admin/billing/customer-invoices/preview").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"shipmentIds\":[\"" + sa.getId() + "\"]}").with(authentication(auth(a))))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/api/admin/billing/customer-invoice-batches/preview").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"fulfillmentDate\":\"2026-12-19\"}").with(authentication(auth(a))))
                 .andExpect(status().isForbidden());
     }
 

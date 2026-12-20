@@ -11,7 +11,8 @@ final class DhlCustomsChargeClassifier {
     private DhlCustomsChargeClassifier() {}
 
     static Result classify(DhlInvoiceShipmentLine line) {
-        BigDecimal duty = ZERO, regulatory = ZERO, importVat = ZERO, dd = ZERO;
+        BigDecimal duty = ZERO, regulatory = ZERO, importVat = ZERO, dd = ZERO,
+                personalizedClearance = ZERO, customsWarehousing = ZERO;
         Set<String> unknown = new LinkedHashSet<>();
         for (DhlInvoiceCharge charge : line.getCharges()) {
             BigDecimal amount = net(charge);
@@ -22,12 +23,15 @@ final class DhlCustomsChargeClassifier {
                 case "XK" -> regulatory = regulatory.add(amount);
                 case "XB" -> importVat = importVat.add(amount);
                 case "DD" -> dd = dd.add(amount);
+                case "WJ" -> personalizedClearance = personalizedClearance.add(amount);
+                case "WK" -> customsWarehousing = customsWarehousing.add(amount);
                 default -> unknown.add(code.isBlank() ? "(hiányzó kód)" : code);
             }
         }
-        BigDecimal known = duty.add(regulatory).add(importVat).add(dd);
+        BigDecimal known = duty.add(regulatory).add(importVat).add(dd)
+                .add(personalizedClearance).add(customsWarehousing);
         BigDecimal lineNet = Optional.ofNullable(line.getAmountExclVat()).orElse(ZERO);
-        return new Result(duty, regulatory, importVat, dd, known, lineNet,
+        return new Result(duty, regulatory, importVat, dd, personalizedClearance, customsWarehousing, known, lineNet,
                 List.copyOf(unknown));
     }
 
@@ -37,7 +41,8 @@ final class DhlCustomsChargeClassifier {
     }
 
     record Result(BigDecimal customsDuty, BigDecimal regulatoryFees, BigDecimal importVat,
-                  BigDecimal ddHandling, BigDecimal knownTotal, BigDecimal lineNet,
+                  BigDecimal ddHandling, BigDecimal personalizedClearance, BigDecimal customsWarehousing,
+                  BigDecimal knownTotal, BigDecimal lineNet,
                   List<String> unknownCodes) {
         boolean reconciles() { return unknownCodes.isEmpty() && knownTotal.compareTo(lineNet) == 0; }
     }

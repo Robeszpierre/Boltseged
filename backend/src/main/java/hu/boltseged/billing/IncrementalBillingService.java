@@ -69,9 +69,10 @@ public class IncrementalBillingService {
                 .collect(Collectors.toMap(value -> value.getLine().getId(), Function.identity()));
         Set<UUID> invoicesWithExactLines = reservations.stream().map(value -> value.getInvoice().getId()).collect(Collectors.toSet());
         Set<String> legacyCoveredInvoices = new HashSet<>();
-        boolean shipmentMarkupApplied = false, ddMarkupApplied = false, historicalReview = false;
+        boolean shipmentMarkupApplied = false, ddMarkupApplied = false, historicalReview = false, activeInvoiceOperation = false;
         for (CustomerInvoiceShipment allocation : priorAllocations) {
             if ("CANCELLED".equals(allocation.getInvoice().getStatus())) continue;
+            if (!"ISSUED".equals(allocation.getInvoice().getStatus())) activeInvoiceOperation = true;
             AllocationEvidence evidence = evidence(allocation);
             shipmentMarkupApplied |= evidence.shipmentMarkupApplied();
             ddMarkupApplied |= evidence.ddMarkupApplied();
@@ -95,6 +96,7 @@ public class IncrementalBillingService {
         if ("PERCENTAGE".equalsIgnoreCase(shipment.getAccount().getPricingType()))
             errors.add("A százalékos ténylegesköltség-alap üzleti szabálya még nincs jóváhagyva.");
         if (historicalReview) errors.add("Korábbi, pontos DHL-sorallokáció nélküli aktív számlaművelet kézi felülvizsgálata szükséges.");
+        if (activeInvoiceOperation) errors.add("A küldeményhez már tartozik folyamatban lévő, sikertelen vagy egyeztetendő számlaművelet.");
 
         List<DhlInvoiceShipmentLine> eligibleLines = new ArrayList<>();
         List<CustomerBillingBreakdownService.Item> items = new ArrayList<>();
@@ -142,6 +144,8 @@ public class IncrementalBillingService {
                     add(items, "IMPORT_REGULATORY_FEES", "Egyéb import hatósági díjak", customs.regulatoryFees());
                     add(items, "IMPORT_VAT", "Import ÁFA", customs.importVat());
                     add(items, "DD_HANDLING", "DDP ügyintézési díj", customs.ddHandling());
+                    add(items, "CUSTOMS_PERSONALIZED_CLEARANCE", "Személyre szabott vámügyintézés", customs.personalizedClearance());
+                    add(items, "CUSTOMS_WAREHOUSING", "Vámraktározás", customs.customsWarehousing());
                     eligibleDd |= customs.ddHandling().signum() > 0;
                 }
                 case "OTHER" -> add(items, "OTHER", "Egyéb szolgáltatás", net);

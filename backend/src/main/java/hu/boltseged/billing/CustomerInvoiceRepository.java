@@ -19,5 +19,6 @@ public interface CustomerInvoiceRepository extends JpaRepository<CustomerInvoice
     @EntityGraph(attributePaths = {"account"})
     Page<CustomerInvoice> findAllByOrderByCreatedAtDesc(Pageable pageable);
     Optional<CustomerInvoice> findByVendorId(String vendorId);
+    Optional<CustomerInvoice> findByBatchItemId(UUID batchItemId);
     List<CustomerInvoice> findByStatus(String status);
 }

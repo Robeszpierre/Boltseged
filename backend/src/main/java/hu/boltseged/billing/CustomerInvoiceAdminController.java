@@ -15,7 +15,10 @@ import java.util.*;
 @RequestMapping("/api/admin/billing/customer-invoices")
 public class CustomerInvoiceAdminController {
     private final CustomerInvoiceService service;
-    public CustomerInvoiceAdminController(CustomerInvoiceService service) { this.service = service; }
+    private final BillingBatchRepository batches;
+    public CustomerInvoiceAdminController(CustomerInvoiceService service, BillingBatchRepository batches) {
+        this.service = service; this.batches = batches;
+    }
 
     @PostMapping("/preview")
     List<CustomerInvoiceService.Preview> preview(@Valid @RequestBody SelectionRequest request) {
@@ -23,10 +26,11 @@ public class CustomerInvoiceAdminController {
     }
     @PostMapping("/prepare")
     CustomerInvoiceService.Preview prepare(@Valid @RequestBody SelectionRequest request) {
+        rejectWhileBatchActive();
         return service.prepare(request.shipmentIds(), request.fulfillmentDate());
     }
     @PostMapping("/{id}/issue")
-    CustomerInvoiceService.InvoiceView issue(@PathVariable UUID id) { return service.issue(id, current().getId()); }
+    CustomerInvoiceService.InvoiceView issue(@PathVariable UUID id) { rejectWhileBatchActive(); return service.issue(id, current().getId()); }
     @PostMapping("/{id}/reconcile")
     CustomerInvoiceService.InvoiceView reconcile(@PathVariable UUID id) { return service.reconcile(id, current().getId()); }
     @PostMapping("/{id}/send")
@@ -45,5 +49,10 @@ public class CustomerInvoiceAdminController {
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=szamla-" + id + ".pdf").body(bytes);
     }
     private Account current() { return (Account) SecurityContextHolder.getContext().getAuthentication().getPrincipal(); }
+    private void rejectWhileBatchActive() {
+        if (batches.existsByStatusIn(List.of("QUEUED", "RUNNING")))
+            throw new org.springframework.web.server.ResponseStatusException(HttpStatus.CONFLICT,
+                    "Tömeges számlakiállítás folyamatban van; a kézi számlázás átmenetileg nem indítható.");
+    }
     public record SelectionRequest(@NotEmpty List<UUID> shipmentIds, LocalDate fulfillmentDate) {}
 }

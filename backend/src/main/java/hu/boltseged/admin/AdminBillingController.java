@@ -41,10 +41,12 @@ public class AdminBillingController {
                    @RequestParam(required = false) LocalDate from,
                    @RequestParam(required = false) LocalDate to,
                    @RequestParam(required = false) String reconciliationStatus,
+                   @RequestParam(required = false) String billingProgressStatus,
                    @RequestParam(defaultValue = "BILLABLE") String billingEligibility,
                    Pageable pageable) {
         Specification<Shipment> spec = spec(accountId, billingStatus, shipmentStatus, tracking, from, to, billingEligibility);
-        if (reconciliationStatus == null || reconciliationStatus.isBlank()) {
+        if ((reconciliationStatus == null || reconciliationStatus.isBlank())
+                && (billingProgressStatus == null || billingProgressStatus.isBlank())) {
             Page<Shipment> page = shipments.findAll(spec, pageable);
             Map<UUID, BillingReconciliationService.Calculation> calculations = reconciliation.calculateAll(page.getContent());
             Map<UUID, IncrementalBillingService.Selection> selections = incrementalBilling.selectAll(page.getContent());
@@ -59,7 +61,10 @@ public class AdminBillingController {
         Map<UUID, IssuedBillingTotalsService.Totals> issued = issuedTotals.totals(all);
         List<Row> filtered = all.stream().map(shipment -> Row.from(shipment, calculations.get(shipment.getId()),
                         selections.get(shipment.getId()), issued.get(shipment.getId())))
-                .filter(row -> reconciliationStatus.equals(row.reconciliationStatus())).toList();
+                .filter(row -> reconciliationStatus == null || reconciliationStatus.isBlank()
+                        || reconciliationStatus.equals(row.reconciliationStatus()))
+                .filter(row -> billingProgressStatus == null || billingProgressStatus.isBlank()
+                        || billingProgressStatus.equals(row.billingProgressStatus())).toList();
         int start = Math.min((int) pageable.getOffset(), filtered.size());
         int end = Math.min(start + pageable.getPageSize(), filtered.size());
         return new PageImpl<>(filtered.subList(start, end), pageable, filtered.size());

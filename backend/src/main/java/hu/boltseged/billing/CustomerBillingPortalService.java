@@ -129,7 +129,7 @@ public class CustomerBillingPortalService {
     @Transactional(readOnly = true)
     public byte[] invoiceCsv(Account account, UUID invoiceId) {
         InvoiceDetail detail = invoiceDetail(account, invoiceId);
-        StringBuilder out = new StringBuilder("Követési szám;Feladás dátuma;DHL szolgáltatás;Incoterm;Csomagok száma;Bejelentett össztömeg (kg);Bejelentett méretek (cm);DHL által mért tömeg (kg);DHL által számított térfogatsúly (kg);DHL számlázási tömeg (kg);Alap fuvardíj nettó;Kiegészítő szolgáltatások;Kiegészítő szolgáltatások nettó;Fuvardíj összesen nettó;Import/export vám nettó;Egyéb import hatósági díjak nettó;Import ÁFA nettó;DD kezelés nettó;Egyéb költség nettó;Nettó összesen;ÁFA;Bruttó összesen;Pénznem;Számlaszám\n");
+        StringBuilder out = new StringBuilder("Követési szám;Feladás dátuma;DHL szolgáltatás;Incoterm;Csomagok száma;Bejelentett össztömeg (kg);Bejelentett méretek (cm);DHL által mért tömeg (kg);DHL által számított térfogatsúly (kg);DHL számlázási tömeg (kg);Alap fuvardíj nettó;Kiegészítő szolgáltatások;Kiegészítő szolgáltatások nettó;Fuvardíj összesen nettó;Import/export vám nettó;Egyéb import hatósági díjak nettó;Import ÁFA nettó;DD kezelés nettó;Személyre szabott vámügyintézés nettó;Vámraktározás nettó;Egyéb költség nettó;Nettó összesen;ÁFA;Bruttó összesen;Pénznem;Számlaszám\n");
         for (InvoiceShipment shipment : detail.shipments()) {
             Map<String, BigDecimal> amounts = new HashMap<>();
             shipment.items().forEach(item -> amounts.merge(item.category(), item.netAmount(), BigDecimal::add));
@@ -143,8 +143,11 @@ public class CustomerBillingPortalService {
             BigDecimal regulatoryFees = nvl(amounts.get("IMPORT_REGULATORY_FEES"));
             BigDecimal importTax = nvl(amounts.get("IMPORT_VAT"));
             BigDecimal dd = nvl(amounts.get("DD_HANDLING"));
+            BigDecimal personalizedClearance = nvl(amounts.get("CUSTOMS_PERSONALIZED_CLEARANCE"));
+            BigDecimal customsWarehousing = nvl(amounts.get("CUSTOMS_WAREHOUSING"));
             BigDecimal other = nvl(shipment.netTotal()).subtract(totalFreight).subtract(customs)
-                    .subtract(regulatoryFees).subtract(importTax).subtract(dd);
+                    .subtract(regulatoryFees).subtract(importTax).subtract(dd)
+                    .subtract(personalizedClearance).subtract(customsWarehousing);
             String supplementDetails = shipment.items().stream().filter(item -> "FREIGHT_SURCHARGE".equals(item.category()))
                     .map(item -> customerServiceName(item.description()) + ": " + decimal(item.netAmount()) + " " + shipment.currency())
                     .reduce((left, right) -> left + " | " + right).orElse("");
@@ -157,7 +160,8 @@ public class CustomerBillingPortalService {
                     .append(decimal(baseFreight)).append(';').append(csv(supplementDetails)).append(';')
                     .append(decimal(supplements)).append(';').append(decimal(totalFreight)).append(';')
                     .append(decimal(customs)).append(';').append(decimal(regulatoryFees)).append(';').append(decimal(importTax)).append(';')
-                    .append(decimal(dd)).append(';').append(decimal(other)).append(';')
+                    .append(decimal(dd)).append(';').append(decimal(personalizedClearance)).append(';')
+                    .append(decimal(customsWarehousing)).append(';').append(decimal(other)).append(';')
                     .append(decimal(shipment.netTotal())).append(';').append(decimal(shipment.vatTotal())).append(';')
                     .append(decimal(shipment.grossTotal())).append(';').append(csv(shipment.currency())).append(';')
                     .append(csv(detail.invoice().invoiceNumber())).append('\n');

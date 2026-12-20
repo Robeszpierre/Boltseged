@@ -36,6 +36,7 @@ public class CustomerInvoice {
     private Instant createdAt;
     private Instant updatedAt;
     private Instant issuedAt;
+    private UUID batchItemId;
     @Version private long version;
     @org.hibernate.annotations.BatchSize(size = 50)
     @OneToMany(mappedBy = "invoice", cascade = CascadeType.ALL, orphanRemoval = true)
@@ -63,6 +64,7 @@ public class CustomerInvoice {
     }
 
     public void addShipment(CustomerInvoiceShipment value) { shipments.add(value); }
+    public void attachBatchItem(UUID value) { batchItemId = value; }
     public void dispatching() { status = "DISPATCHING"; safeError = null; updatedAt = Instant.now(); }
     public void issued(long partnerId, long documentId, String number, LocalDate date) {
         billingoPartnerId = partnerId; billingoDocumentId = documentId; invoiceNumber = number; issueDate = date;
@@ -97,5 +99,6 @@ public class CustomerInvoice {
     public String getSafeError() { return safeError; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getIssuedAt() { return issuedAt; }
+    public UUID getBatchItemId() { return batchItemId; }
     public List<CustomerInvoiceShipment> getShipments() { return shipments; }
 }

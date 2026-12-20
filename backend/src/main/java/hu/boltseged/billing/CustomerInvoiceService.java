@@ -71,6 +71,19 @@ public class CustomerInvoiceService {
 
     @Transactional
     public Preview prepare(Collection<UUID> shipmentIds, LocalDate fulfillmentDate) {
+        return prepareInternal(shipmentIds, fulfillmentDate, null, null);
+    }
+
+    @Transactional
+    public UUID prepareExact(Collection<UUID> shipmentIds, LocalDate fulfillmentDate,
+                             Set<UUID> expectedLineIds, UUID batchItemId) {
+        Optional<CustomerInvoice> existing = invoices.findByBatchItemId(batchItemId);
+        if (existing.isPresent()) return existing.get().getId();
+        return prepareInternal(shipmentIds, fulfillmentDate, expectedLineIds, batchItemId).invoiceId();
+    }
+
+    private Preview prepareInternal(Collection<UUID> shipmentIds, LocalDate fulfillmentDate,
+                                    Set<UUID> expectedLineIds, UUID batchItemId) {
         List<UUID> ids = shipmentIds == null ? List.of() : shipmentIds.stream().distinct().toList();
         if (ids.isEmpty()) throw bad("Jelölj ki legalább egy küldeményt.");
         List<Shipment> selected = shipments.findAllById(ids);
@@ -83,6 +96,13 @@ public class CustomerInvoiceService {
         if (selected.size() != ids.size()) throw new ResponseStatusException(HttpStatus.CONFLICT, "A küldemények időközben megváltoztak.");
         BillingoSettings settings = settings();
         Map<UUID, IncrementalBillingService.Selection> selections = incrementalBilling.selectAllForUpdate(selected);
+        if (expectedLineIds != null) {
+            Set<UUID> actualLineIds = new HashSet<>();
+            selections.values().forEach(selection -> selection.lines().forEach(line -> actualLineIds.add(line.getId())));
+            if (!actualLineIds.equals(expectedLineIds))
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "A számlázható DHL költségek megváltoztak; frissítsd az előnézetet és erősítsd meg újra.");
+        }
         Preview preview = previewGroup(selected, settings, fulfillmentDate, selections);
         if (!preview.errors().isEmpty()) throw new ResponseStatusException(HttpStatus.CONFLICT, String.join(" ", preview.errors()));
         UUID operationId = UUID.randomUUID();
@@ -90,6 +110,7 @@ public class CustomerInvoiceService {
         CustomerInvoice invoice = new CustomerInvoice(account, preview.currency(), vendorId, write(preview.partner()),
                 write(preview.items()), write(FrozenSettings.from(settings)), preview.netTotal(), preview.vatTotal(), preview.grossTotal(),
                 preview.agreedCustomerTotal(), preview.invoiceComment(), preview.fulfillmentDate(), preview.dueDate());
+        if (batchItemId != null) invoice.attachBatchItem(batchItemId);
         for (Shipment shipment : selected) {
             IncrementalBillingService.Selection selection = selections.get(shipment.getId());
             CustomerInvoiceCalculator.Result allocation = calculator.calculateSources(List.of(source(selection)), settings);

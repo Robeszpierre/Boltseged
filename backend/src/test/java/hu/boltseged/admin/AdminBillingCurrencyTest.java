@@ -23,6 +23,37 @@ import static org.mockito.Mockito.*;
 
 class AdminBillingCurrencyTest {
     @Test
+    void reviewRequiredIncrementalFilterRunsBeforePagination() {
+        ShipmentRepository repo = mock(ShipmentRepository.class);
+        BillingReconciliationService reconciliation = mock(BillingReconciliationService.class);
+        IncrementalBillingService incremental = mock(IncrementalBillingService.class);
+        IssuedBillingTotalsService issued = mock(IssuedBillingTotalsService.class);
+        List<Shipment> all = new ArrayList<>();
+        Map<UUID, BillingReconciliationService.Calculation> calculations = new HashMap<>();
+        Map<UUID, IncrementalBillingService.Selection> selections = new HashMap<>();
+        for (int index = 0; index < 30; index++) {
+            Shipment shipment = shipment("HUF", "1", "1");
+            all.add(shipment);
+            calculations.put(shipment.getId(), calculation(shipment, "HUF", "1", "1", true));
+            String state = index % 3 == 0 ? "REVIEW_REQUIRED" : "UNBILLED";
+            selections.put(shipment.getId(), selection(shipment, "1", "0", "0", "1", state));
+        }
+        when(repo.findAll(any(org.springframework.data.jpa.domain.Specification.class), any(Sort.class))).thenReturn(all);
+        when(reconciliation.calculateAll(all)).thenReturn(calculations);
+        when(incremental.selectAll(all)).thenReturn(selections);
+        when(issued.totals(all)).thenReturn(Map.of());
+        AdminBillingController controller = new AdminBillingController(repo, reconciliation, incremental, issued);
+
+        Page<AdminBillingController.Row> result = controller.list(null, null, null, null, null, null,
+                null, "REVIEW_REQUIRED", "BILLABLE", PageRequest.of(1, 5));
+
+        assertEquals(10, result.getTotalElements());
+        assertEquals(5, result.getContent().size());
+        assertTrue(result.getContent().stream().allMatch(row -> "REVIEW_REQUIRED".equals(row.billingProgressStatus())));
+        verify(repo, never()).findAll(any(org.springframework.data.jpa.domain.Specification.class), any(Pageable.class));
+    }
+
+    @Test
     void csvUsesPersistedCurrencyAndFinalActualCustomerPrice() {
         ShipmentRepository repo = mock(ShipmentRepository.class);
         BillingReconciliationService reconciliation = mock(BillingReconciliationService.class);
@@ -41,7 +72,7 @@ class AdminBillingCurrencyTest {
         assertTrue(csv.contains("\"9353\""));
         assertTrue(csv.contains("\"HUF\""));
         assertFalse(csv.contains("\"EUR\""));
-        assertEquals("HUF", controller.list(null,null,null,null,null,null,null,"BILLABLE",Pageable.unpaged()).getContent().getFirst().currency());
+        assertEquals("HUF", controller.list(null,null,null,null,null,null,null,null,"BILLABLE",Pageable.unpaged()).getContent().getFirst().currency());
     }
 
     @Test

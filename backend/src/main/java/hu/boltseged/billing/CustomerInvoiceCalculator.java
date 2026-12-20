@@ -67,7 +67,8 @@ public class CustomerInvoiceCalculator {
                                      CustomerBillingBreakdownService.Parameters parameters, List<String> errors) {
         if ("CUSTOMS_DUTY".equals(key) || "IMPORT_REGULATORY_FEES".equals(key) || "IMPORT_VAT".equals(key))
             return new BillingoSettings.Tax("TAM", BigDecimal.ZERO);
-        if ("FREIGHT".equals(key) || "DD_HANDLING".equals(key))
+        if ("FREIGHT".equals(key) || "DD_HANDLING".equals(key)
+                || "CUSTOMS_PERSONALIZED_CLEARANCE".equals(key) || "CUSTOMS_WAREHOUSING".equals(key))
             return destinationTax(key, parameters, errors);
 
         BillingoSettings.Tax configured = settings.otherTax();

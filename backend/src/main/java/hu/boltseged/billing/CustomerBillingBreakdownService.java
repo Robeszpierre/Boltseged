@@ -55,11 +55,16 @@ public class CustomerBillingBreakdownService {
                 .reduce(ZERO, BigDecimal::add));
         BigDecimal importedDd = money(customs.stream().map(DhlCustomsChargeClassifier.Result::ddHandling)
                 .reduce(ZERO, BigDecimal::add));
+        BigDecimal personalizedClearance = money(customs.stream().map(DhlCustomsChargeClassifier.Result::personalizedClearance)
+                .reduce(ZERO, BigDecimal::add));
+        BigDecimal customsWarehousing = money(customs.stream().map(DhlCustomsChargeClassifier.Result::customsWarehousing)
+                .reduce(ZERO, BigDecimal::add));
         if (importedDd.compareTo(money(snapshot.getDutyTaxPaidCost())) != 0)
             throw new IllegalStateException("A DHL DD díj nem egyezik a lezárt elszámolással.");
         BigDecimal freight = money(snapshot.getActualFreightCost().add(snapshot.getShipmentMarkup()));
         BigDecimal other = money(snapshot.getActualOtherCost());
-        BigDecimal total = money(freight.add(customsDuty).add(regulatoryFees).add(importVat).add(dd).add(other));
+        BigDecimal total = money(freight.add(customsDuty).add(regulatoryFees).add(importVat).add(dd)
+                .add(personalizedClearance).add(customsWarehousing).add(other));
         if (total.compareTo(snapshot.getFinalCustomerPrice()) != 0)
             throw new IllegalStateException("Az ügyfél számlázási bontása nem egyezik a lezárt ügyfélárral.");
 
@@ -69,10 +74,13 @@ public class CustomerBillingBreakdownService {
         add(items, "IMPORT_REGULATORY_FEES", "Egyéb import hatósági díjak", regulatoryFees);
         add(items, "IMPORT_VAT", "Import ÁFA", importVat);
         add(items, "DD_HANDLING", "DDP ügyintézési díj", dd);
+        add(items, "CUSTOMS_PERSONALIZED_CLEARANCE", "Személyre szabott vámügyintézés", personalizedClearance);
+        add(items, "CUSTOMS_WAREHOUSING", "Vámraktározás", customsWarehousing);
         add(items, "OTHER", "Egyéb szolgáltatás", other);
         Parameters parameters = parameters(shipment, lines);
         return breakdowns.save(new CustomerBillingBreakdown(snapshot, shipment, snapshot.getCurrency(), freight,
-                customsDuty, importVat, dd, other.add(regulatoryFees), total, write(items), write(parameters)));
+                customsDuty, importVat, dd, other.add(regulatoryFees).add(personalizedClearance).add(customsWarehousing),
+                total, write(items), write(parameters)));
     }
 
     Parameters parameters(Shipment shipment, List<DhlInvoiceShipmentLine> lines) {
